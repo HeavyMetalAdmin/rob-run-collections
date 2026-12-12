@@ -120,6 +120,65 @@
     return { ready, missing, saved, sell, prot, closest, selected };
   }
 
+  // ---------- active collections (random per tier, refresh every 10 minutes) ----------
+  const SLOTS = [["basic", "Basic", "green"], ["uncommon", "Uncommon", "green"], ["rare", "Rare", "rare"], ["unique", "Unique", "unique"]];
+  const REFRESH_MS = 10 * 60 * 1000;
+  function renderActive() {
+    const act = {};
+    Object.entries(state.active || {}).forEach(([k, n]) => { if (n && state.sel.includes(n)) act[k] = n; });
+    $("#activePanel").innerHTML = `<div class="active-panel"><div class="ap-head"><b>Active collections in game</b><span id="apTimer"></span><button id="apRefreshed" class="ghost">Just refreshed</button></div>
+      <div class="ap-slots">${SLOTS.map(([k, label, tier]) => `<label class="ap-slot ${tier}"><small>${label}</small><select data-slot="${k}"><option value="">None</option>${D.recipes.filter((r) => r.tier === tier).map((r) => `<option ${act[k] === r.name ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`).join("")}</div>
+      <div class="note">The game picks these at random for each tier and swaps them every 10 minutes. Set what the game shows and the lists below follow it.</div></div>`;
+    tickTimer();
+  }
+  function tickTimer() {
+    const el = $("#apTimer"); if (!el) return;
+    if (!state.activeAt) { el.textContent = ""; return; }
+    const left = state.activeAt + REFRESH_MS - Date.now();
+    if (left > 0) { const m = Math.floor(left / 60000), sec = Math.floor((left % 60000) / 1000); el.textContent = `next refresh in about ${m}:${String(sec).padStart(2, "0")}`; el.className = ""; }
+    else { el.textContent = "may have refreshed: check the game and update"; el.className = "due"; }
+  }
+  setInterval(tickTimer, 1000);
+  function setActive(slot, name) {
+    change(() => {
+      const act = (state.active = { ...(state.active || {}) });
+      const prev = act[slot];
+      act[slot] = name || "";
+      let sel = state.sel.filter((n) => n !== prev);
+      if (name && !sel.includes(name)) sel.push(name);
+      state.sel = sel;
+      state.activeAt = Date.now();
+    });
+  }
+
+  // Where to loot next: group missing pieces by loot spot, rank by crate value at stake.
+  function keysFor(loot) {
+    const t = loot.text + " " + loot.short, out = [];
+    if (/Room Key/.test(t)) out.push("Room Key");
+    if (/Safe Key/.test(t)) out.push("Safe Key");
+    if (/Drill/i.test(t)) out.push(/Mini Drill/.test(t) ? "Mini Drill" : "Drill");
+    return out;
+  }
+  function renderLootPlan(a) {
+    if (!a.missing.length) {
+      $("#missingList").innerHTML = empty(a.selected.length ? "Active sets have everything they need. Pack them!" : "Set the active collections at the top of this page (or pick sets in the Recipes tab) to get loot suggestions.");
+      return;
+    }
+    const groups = {};
+    a.missing.forEach((m) => {
+      const g = (groups[m.loot.label] = groups[m.loot.label] || { loot: m.loot, rows: [], pieces: 0, worth: 0, sets: new Set() });
+      const total = m.recipe.items.reduce((s, [, c]) => s + c, 0);
+      g.rows.push(m); g.pieces += m.need; g.worth += (m.recipe.value * m.need) / total; g.sets.add(m.recipe.name);
+    });
+    const list = Object.values(groups).sort((x, y) => y.worth - x.worth || y.pieces - x.pieces);
+    $("#missingList").innerHTML = list.map((g, i) => {
+      const keys = keysFor(g.loot).map((k) => { const n = Object.entries(state.inv).filter(([x]) => norm(x).includes(norm(k))).reduce((s, [, q]) => s + q, 0); if (/Drill/.test(k)) return `<span class="tag">${esc(k)} (only for drill safes)</span>`; return `<span class="tag ${n ? "collection" : "junk"}">${esc(k)}${n ? " x" + n : ": none"}</span>`; }).join(" ");
+      return `<div class="loot plan ${i === 0 ? "best" : ""}"><div class="plan-head"><span class="rank">${i + 1}</span><b>${esc(g.loot.label)}</b><span class="sub">${g.pieces} piece${g.pieces > 1 ? "s" : ""} for ${esc([...g.sets].join(", "))}</span></div>
+        <div class="plan-where">${esc(g.loot.text)}</div>${keys ? `<div class="plan-keys">Bring: ${keys}</div>` : ""}
+        ${g.rows.map((m) => `<div class="req"><span class="n">${esc(m.item)} <span class="tag">${esc(m.recipe.name)}</span></span><span class="c">need ${m.need}</span><button data-inc="${esc(m.item)}">+</button></div>`).join("")}</div>`;
+    }).join("");
+  }
+
   // ---------- render ----------
   function render() {
     const a = analyze();
@@ -149,11 +208,7 @@
       `<div class="item"><span class="name">${esc(r.name)}${k > 1 ? " x" + k : ""}<span class="sub">${money(r.value * k)}</span></span><button class="pack" data-pack="${esc(r.name)}">Pack</button></div>`).join("") : empty("No complete sets yet.");
 
     // group missing by loot spot
-    const byLoot = {};
-    a.missing.forEach((m) => { (byLoot[m.loot.label] = byLoot[m.loot.label] || { loot: m.loot, rows: [] }).rows.push(m); });
-    $("#missingList").innerHTML = a.missing.length ? Object.values(byLoot).map((g) =>
-      `<div class="loot"><b>${esc(g.loot.short)}</b>${g.rows.map((m) => `<div class="req"><span class="n">${esc(m.item)} <span class="tag">${esc(m.recipe.name)}</span></span><span class="c">need ${m.need}</span><button data-inc="${esc(m.item)}">+</button></div>`).join("")}</div>`).join("")
-      : empty(a.selected.length ? "Active sets have everything they need." : "No active recipes. Pick some in the Recipes tab.");
+    renderLootPlan(a);
 
     $("#savedList").innerHTML = a.saved.length ? a.saved.map(([n, q, sets]) => itemRow(n, q, sets.join(", "), "collection")).join("") : empty("Nothing extra.");
     $("#sellList").innerHTML = (a.sell.length ? `<div class="tiles">${a.sell.map(([n, q]) => sellTile(n, q)).join("")}</div>` : empty("Nothing to sell."))
@@ -161,7 +216,7 @@
     $("#closestList").innerHTML = a.closest.length ? a.closest.map((x) =>
       `<div class="item"><span class="name">${esc(x.r.name)}<span class="sub">${x.got}/${x.need} pieces, ${money(x.r.value)}</span></span>${state.sel.includes(x.r.name) ? '<span class="tag collection">active</span>' : `<button data-select="${esc(x.r.name)}">Select</button>`}</div>`).join("") : empty("Add items to see progress.");
 
-    renderInventory(); renderRecipes(); renderLoot(); renderMarked();
+    renderActive(); renderInventory(); renderRecipes(); renderLoot(); renderMarked();
     $("#allItems").innerHTML = knownNames.map((n) => `<option value="${esc(n)}">`).join("");
   }
   const empty = (t) => `<div class="empty">${esc(t)}</div>`;
@@ -316,6 +371,8 @@
       change(() => { if (isNaN(num)) delete state.prices[d.price]; else state.prices[d.price] = num; });
     }
   });
+  document.addEventListener("change", (e) => { const sl = e.target.closest("select[data-slot]"); if (sl) setActive(sl.dataset.slot, sl.value); });
+  document.addEventListener("click", (e) => { if (e.target.id === "apRefreshed") { state.activeAt = Date.now(); save(); tickTimer(); msg("Timer reset to 10 minutes. Update the sets if they changed."); } });
   $("#copyStatus").addEventListener("click", () => {
     const t = $("#statusBlock").dataset.plain;
     (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => msg("Status copied."), () => msg("Could not copy.", true));

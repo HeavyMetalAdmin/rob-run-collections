@@ -97,3 +97,21 @@ img.ico { width: 40px; height: 40px; object-fit: contain; border-radius: 6px; ba
 .thumbs .del { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; padding: 0; border-radius: 50%; background: var(--warn); color: #fff; border: 0; font-size: 13px; line-height: 24px; }
 .recipe .sellfor{display:block;width:100%;order:9;font-size:12px;color:#9aa;margin-top:2px}
 .req small{color:#889;font-weight:normal}
+.active-panel { background: var(--card, #1d2127); border: 1px solid #2c323b; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+.ap-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ap-head b { flex: 1; }
+.ap-head #apTimer { font-size: 12px; color: #9aa; }
+.ap-head #apTimer.due { color: #f0a040; font-weight: 600; }
+.ap-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 8px 0 4px; }
+.ap-slot { display: flex; flex-direction: column; gap: 3px; border-left: 3px solid #4caf50; padding-left: 8px; }
+.ap-slot.rare { border-color: #a46be0; } .ap-slot.unique { border-color: #e0b020; }
+.ap-slot small { color: #9aa; text-transform: uppercase; letter-spacing: .05em; font-size: 11px; }
+.ap-slot select { width: 100%; }
+.loot.plan .plan-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.loot.plan .rank { background: #2c323b; border-radius: 50%; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+.loot.plan.best { border: 1px solid #4caf50; }
+.loot.plan.best .rank { background: #4caf50; color: #0d1117; }
+.loot.plan .sub { color: #9aa; font-size: 12px; }
+.plan-where { font-size: 12px; color: #bbc; margin: 4px 0; }
+.plan-keys { font-size: 12px; margin-bottom: 4px; }
+.ap-head button { width: auto; padding: 4px 10px; font-size: 12px; }

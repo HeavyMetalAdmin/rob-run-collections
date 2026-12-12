@@ -32,3 +32,8 @@ Recipes use the names from the collections table at https://metaforge.app/rob-ru
 Some items show a different label in your inventory (for example the Jack Jenkins whiskey is the Black Pirate Bottle, and the green energy can is the 10x Alcohol item).
 `itemAliases` in data.js maps those labels to the table names. Old saved inventories are moved over automatically.
 Each recipe card also shows what its items sell for and the gain from packing the crate instead.
+
+## Active collections and where to loot
+
+The game picks one active collection per tier (Basic, Uncommon, Rare, Unique) at random and swaps them every 10 minutes.
+At the top of the Status page, set the sets the game is showing. The app makes those your active recipes, starts a 10-minute timer, and ranks loot spots under "Where to loot next" by how much crate value the missing pieces there are worth. Each spot lists the keys to bring and how many you have.
