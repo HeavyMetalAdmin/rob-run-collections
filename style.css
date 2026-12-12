@@ -88,3 +88,6 @@ img.ico { width: 40px; height: 40px; object-fit: contain; border-radius: 6px; ba
 .tile .tn { font-size: 12px; margin: 4px 0; min-height: 30px; }
 .tile .price { width: 100%; }
 .tile .tb { display: flex; gap: 4px; margin-top: 4px; } .tile .tb button { flex: 1; padding: 2px; }
+.markedcanvas, .marked img { width: 100%; max-width: 420px; display: block; margin: 8px auto; border-radius: 8px; }
+.marked { margin: 8px 0; } .marked figcaption { text-align: center; color: var(--dim); font-size: 12px; }
+.scanrow.unsure input[type=number].unsure, .scanrow input.unsure { border-color: var(--unique); }

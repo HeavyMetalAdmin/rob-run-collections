@@ -41,12 +41,13 @@
     <div id="savedList"></div>
     <h2>Sell list</h2>
     <div id="sellList"></div>
+    <div id="markedList"></div>
     <h2>Closest sets</h2>
     <div id="closestList"></div>
   </section>
 
   <section id="tab-scan" class="tab">
-    <p class="note">Upload screenshots of Small Storage, Bag, Trunk or Base Storage. Claude reads every item and count, then you check the list before it goes into your inventory.</p>
+    <p class="note">Upload screenshots of Small Storage, Bag, Trunk or Base Storage. Everything runs on this computer: no account or key. The scanner finds each item, matches it to items it has learned, and reads stack counts. Fix anything it gets wrong and it learns for next time.</p>
     <div class="row">
       <select id="scanContainer">
         <option>Small Storage</option><option>Bag</option><option>Trunk</option><option>Base Storage</option><option>Other</option>
@@ -56,6 +57,7 @@
         <option value="add">Separate container, add to totals</option>
       </select>
     </div>
+    <div class="row small"><label class="note" style="flex:1">Columns in this grid <input id="scanCols" type="number" min="2" max="20" value="6" style="width:70px;flex:none"></label></div>
     <label class="upload">
       <input id="scanFiles" type="file" accept="image/*" multiple>
       <span>Choose or take screenshots</span>
@@ -63,6 +65,7 @@
     <div id="scanPreview" class="thumbs"></div>
     <button id="scanBtn" class="pack wide" disabled>Scan screenshots</button>
     <div id="scanMsg" class="msg"></div>
+    <canvas id="scanMarked" class="markedcanvas" hidden></canvas>
     <div id="scanResult"></div>
   </section>
 
@@ -111,19 +114,6 @@
       <li><code>price Alcohol 1200</code> sets the sell value of one item</li>
       <li><code>Undo</code> reverts the last change</li>
     </ul>
-    <h2>Screenshot scanning</h2>
-    <p class="note">Scanning uses your own Anthropic API key. It is stored only in this browser and sent only to api.anthropic.com. Get one at console.anthropic.com.</p>
-    <div class="row">
-      <input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off">
-      <button id="saveKey">Save key</button>
-    </div>
-    <div class="row">
-      <select id="model">
-        <option value="claude-opus-5-5">Claude Opus 5.5 (most accurate)</option>
-        <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (cheaper)</option>
-        <option value="claude-haiku-5-5">Claude Haiku 5.5 (cheapest)</option>
-      </select>
-    </div>
     <h2>Backup</h2>
     <div class="chips">
       <button id="exportBtn">Copy backup</button>
@@ -138,5 +128,7 @@
 <datalist id="allItems"></datalist>
 <script src="data.js"></script>
 <script src="app.js"></script>
+<script src="refs.js"></script>
+<script src="scan.js"></script>
 </body>
 </html>

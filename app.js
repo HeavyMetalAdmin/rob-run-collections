@@ -45,8 +45,8 @@
   let state = load();
   let history = [];
   function load() {
-    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.inv && s.sel) return { prices: {}, scans: {}, aliases: {}, looks: {}, icons: {}, packed: 0, ...s }; } catch (e) {}
-    return { inv: {}, sel: [], packed: 0, prices: {}, scans: {}, aliases: {}, looks: {}, icons: {} };
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.inv && s.sel) return { prices: {}, scans: {}, aliases: {}, looks: {}, icons: {}, lib: [], digits: {}, marked: {}, packed: 0, ...s }; } catch (e) {}
+    return { inv: {}, sel: [], packed: 0, prices: {}, scans: {}, aliases: {}, looks: {}, icons: {}, lib: [], digits: {}, marked: {} };
   }
   function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
   function snapshot() { history.push(JSON.stringify(state)); if (history.length > 50) history.shift(); }
@@ -141,7 +141,7 @@
     $("#closestList").innerHTML = a.closest.length ? a.closest.map((x) =>
       `<div class="item"><span class="name">${esc(x.r.name)}<span class="sub">${x.got}/${x.need} pieces, ${money(x.r.value)}</span></span>${state.sel.includes(x.r.name) ? '<span class="tag collection">active</span>' : `<button data-select="${esc(x.r.name)}">Select</button>`}</div>`).join("") : empty("Add items to see progress.");
 
-    renderInventory(); renderRecipes(); renderLoot();
+    renderInventory(); renderRecipes(); renderLoot(); renderMarked();
     $("#allItems").innerHTML = knownNames.map((n) => `<option value="${esc(n)}">`).join("");
   }
   const empty = (t) => `<div class="empty">${esc(t)}</div>`;
@@ -309,189 +309,15 @@
   });
   $("#clearInv").addEventListener("click", () => { if (confirm("Clear all inventory counts? Selection is kept.")) { change(() => (state.inv = {})); msg("Inventory cleared. Type Undo to revert."); } });
 
-  // ---------- screenshot scanning ----------
-  const KEY_API = "rr-api-key", KEY_MODEL = "rr-model";
-  $("#apiKey").value = localStorage.getItem(KEY_API) || "";
-  $("#model").value = localStorage.getItem(KEY_MODEL) || "claude-opus-5-5";
-  $("#saveKey").addEventListener("click", () => { localStorage.setItem(KEY_API, $("#apiKey").value.trim()); msg($("#apiKey").value.trim() ? "API key saved in this browser." : "API key removed."); });
-  $("#model").addEventListener("change", () => localStorage.setItem(KEY_MODEL, $("#model").value));
-
-  let scanImages = [];
-  function scanMsg(t, err) { const m = $("#scanMsg"); m.textContent = t; m.className = "msg" + (err ? " err" : ""); }
-  // Size Claude processes an image at (high-resolution tier), so returned pixel boxes match our canvas.
-  function resizedSize(width, height, maxEdge, maxTokens) {
-    const fits = (w, h) => Math.ceil(w / 28) * 28 <= maxEdge && Math.ceil(h / 28) * 28 <= maxEdge && Math.ceil(w / 28) * Math.ceil(h / 28) <= maxTokens;
-    if (fits(width, height)) return [width, height];
-    if (height > width) { const [h, w] = resizedSize(height, width, maxEdge, maxTokens); return [w, h]; }
-    const aspect = width / height; let lo = 1, hi = width;
-    while (lo + 1 < hi) { const mid = (lo + hi) >> 1; if (fits(mid, Math.max(Math.round(mid / aspect), 1))) lo = mid; else hi = mid; }
-    return [lo, Math.max(Math.round(lo / aspect), 1)];
+  // Status: marked-up pictures of the last scan of each container
+  function renderMarked() {
+    const m = state.marked || {};
+    $("#markedList").innerHTML = Object.keys(m).length ? Object.entries(m).map(([c, url]) =>
+      `<figure class="marked"><img src="${url}" alt="${esc(c)} scan"><figcaption>${esc(c)}: red = sell, green = set, blue = keep</figcaption></figure>`).join("") : "";
   }
-  function cropIcon(imgIndex, box) {
-    const src = scanImages[imgIndex - 1]; if (!src || !box) return null;
-    const W = src.canvas.width, H = src.canvas.height;
-    const x1 = Math.max(0, Math.min(W, box.x1)), y1 = Math.max(0, Math.min(H, box.y1));
-    const x2 = Math.max(0, Math.min(W, box.x2)), y2 = Math.max(0, Math.min(H, box.y2));
-    if (x2 - x1 < 8 || y2 - y1 < 8) return null;
-    const scale = Math.min(1, 96 / Math.max(x2 - x1, y2 - y1));
-    const c = document.createElement("canvas");
-    c.width = Math.round((x2 - x1) * scale); c.height = Math.round((y2 - y1) * scale);
-    c.getContext("2d").drawImage(src.canvas, x1, y1, x2 - x1, y2 - y1, 0, 0, c.width, c.height);
-    return c.toDataURL("image/jpeg", 0.8);
-  }
-  function shrink(file) {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => {
-        const [w, h] = resizedSize(img.width, img.height, 2576, 4784);
-        const c = document.createElement("canvas");
-        c.width = w; c.height = h;
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        const url = c.toDataURL("image/jpeg", 0.9);
-        URL.revokeObjectURL(img.src);
-        resolve({ url, data: url.split(",")[1], canvas: c });
-      };
-      img.onerror = reject;
-      img.src = URL.createObjectURL(file);
-    });
-  }
-  $("#scanFiles").addEventListener("change", async (e) => {
-    const files = [...e.target.files].slice(0, 10);
-    scanImages = await Promise.all(files.map(shrink));
-    $("#scanPreview").innerHTML = scanImages.map((i) => `<img src="${i.url}" alt="">`).join("");
-    $("#scanBtn").disabled = !scanImages.length;
-    $("#scanResult").innerHTML = ""; scanMsg(scanImages.length ? `${scanImages.length} screenshot(s) ready.` : "");
-  });
-
-  const SCAN_SCHEMA = {
-    type: "object", additionalProperties: false, required: ["items", "notes"],
-    properties: {
-      items: { type: "array", items: { type: "object", additionalProperties: false, required: ["image", "box", "looks_like", "name", "count", "confident", "unit_value"],
-        properties: { image: { type: "integer" },
-          box: { type: "object", additionalProperties: false, required: ["x1", "y1", "x2", "y2"], properties: { x1: { type: "integer" }, y1: { type: "integer" }, x2: { type: "integer" }, y2: { type: "integer" } } },
-          looks_like: { type: "string" }, name: { type: "string" }, count: { type: "integer" }, confident: { type: "boolean" }, unit_value: { anyOf: [{ type: "integer" }, { type: "null" }] } } } },
-      notes: { type: "string" }
-    }
-  };
-  function scanPrompt(container) {
-    const learned = Object.entries(state.looks || {});
-    return `These are screenshots of a ${container} inventory grid from the game ROB RUN.
-The grid shows item icons only, with no item names. The number in a slot's bottom-right corner is its stack count; a slot with no number is 1. Large items take up several grid cells but are still one slot. Blurred or empty cells are empty slots; skip them.
-Slot background color shows rarity: green is a standard item, purple is rare, yellow or gold is unique, dark grey is a plain item such as ammo.
-
-Screenshot sizes in pixels: ${scanImages.map((i, k) => `image ${k + 1} is ${i.canvas.width}x${i.canvas.height}`).join(", ")}.
-
-Scan row by row, top to bottom, left to right. For every slot, return:
-- image: which screenshot the slot is in, starting at 1.
-- box: the slot's bounds in absolute pixels of that screenshot (x1,y1 top-left corner, x2,y2 bottom-right corner), covering the whole slot including multi-cell items.
-- looks_like: a short plain description of the icon (for example "red phone", "bag of green crystals", "vodka bottle").
-- name: your best match from the list below. Match by what the item is: a car stereo is "Cheap Car Stereo", a bag of mixed gadgets is "Electronics", a pile of gun parts is "Weapon Parts", ammo cartridges are "Ammo", a pill bottle is "Pills", a plain key is "Room Key" or "Safe Key". Only use a name from the list when the icon clearly is that item. If nothing on the list clearly fits, give a short generic name for the item (it will go on the player's sell list).
-- count: the stack count.
-- confident: true if you are sure of the name, false if it is a guess between similar list items.
-- unit_value: a per-unit sell value only if one is printed on screen, otherwise null. Never guess a value.
-List each slot separately, even if two slots hold the same item.
-
-Known item names (collection recipe items and protected items):
-${knownNames.join("; ")}
-Icon hints from the player:
-${Object.entries(D.iconHints || {}).map(([l, n]) => `- ${l} = ${n}`).join("\n")}
-${learned.length ? "\nThe player has confirmed these icons before:\n" + learned.map(([n, l]) => `- ${l} = ${n}`).join("\n") + "\n" : ""}
-Use notes for anything unclear, such as a slot you could not read.`;
-  }
-
-  async function runScan() {
-    const key = localStorage.getItem(KEY_API);
-    if (!key) { scanMsg("Add your Anthropic API key under More first.", true); showTab("settings"); return; }
-    const model = localStorage.getItem(KEY_MODEL) || "claude-opus-5-5";
-    $("#scanBtn").disabled = true; scanMsg("Scanning… this can take up to a minute.");
-    const body = {
-      model, max_tokens: 16000,
-      output_config: { format: { type: "json_schema", schema: SCAN_SCHEMA } },
-      messages: [{ role: "user", content: [
-        ...scanImages.map((i) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: i.data } })),
-        { type: "text", text: scanPrompt($("#scanContainer").value) }
-      ] }]
-    };
-    const headers = { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" };
-    if (model !== "claude-haiku-5-5") { body.fallbacks = "default"; headers["anthropic-beta"] = "server-side-fallback-2026-07-01"; }
-    try {
-      const res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers, body: JSON.stringify(body) });
-      const out = await res.json();
-      if (!res.ok) throw new Error((out.error && out.error.message) || `HTTP ${res.status}`);
-      if (out.stop_reason === "refusal") throw new Error("Claude declined to read this image.");
-      if (out.stop_reason === "max_tokens") throw new Error("The answer was cut off. Try fewer screenshots at once.");
-      const text = (out.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
-      const parsed = JSON.parse(text);
-      showScanResult(parsed);
-    } catch (err) {
-      scanMsg("Scan failed: " + err.message, true);
-    } finally { $("#scanBtn").disabled = !scanImages.length; }
-  }
-  $("#scanBtn").addEventListener("click", runScan);
-
-  let pending = [];
-  function showScanResult(parsed) {
-    const merged = new Map();
-    (parsed.items || []).forEach((it) => {
-      if (!(it.count > 0)) return;
-      const guess = canonicalItem(it.name); if (!guess) return;
-      const n = (state.aliases || {})[guess] || guess;
-      const cur = merged.get(n) || { name: n, guess, count: 0, unit_value: null, looks: [], confident: true, icon: cropIcon(it.image, it.box) };
-      cur.count += it.count; if (it.unit_value != null) cur.unit_value = it.unit_value;
-      if (it.looks_like && !cur.looks.includes(it.looks_like)) cur.looks.push(it.looks_like);
-      if (it.confident === false && !(state.aliases || {})[guess]) cur.confident = false;
-      merged.set(n, cur);
-    });
-    const order = { collection: 0, junk: 1, protected: 2 };
-    pending = [...merged.values()].sort((a, b) => order[tagFor(a.name)] - order[tagFor(b.name)] || a.confident - b.confident);
-    const unsure = pending.filter((p) => !p.confident).length;
-    scanMsg(`Found ${pending.length} item type(s)${unsure ? `, ${unsure} marked "check" are guesses` : ""}. Fix any wrong names, then add. Corrections are remembered for next time.` + (parsed.notes ? " Note: " + parsed.notes : ""));
-    renderPending();
-  }
-  function renderPending() {
-    let lastGroup = null;
-    $("#scanResult").innerHTML = pending.length ? pending.map((p, i) => {
-      const t = tagFor(p.name), label = { protected: "keep", collection: "collection", junk: "sell" }[t];
-      const head = t !== lastGroup ? `<h2>${{ collection: "Collection items", junk: "Sell list", protected: "Keep (protected)" }[t]}</h2>` : "";
-      lastGroup = t;
-      return head + `<div class="scanrow ${p.confident ? "" : "unsure"}" data-i="${i}"><input type="checkbox" ${p.skip ? "" : "checked"} data-f="on">${p.icon ? `<img class="ico" src="${p.icon}" alt="">` : ""}
-        <input type="text" list="allItems" value="${esc(p.name)}" data-f="name"><span class="tag ${t}">${label}</span>
-        <input type="number" min="0" value="${p.count}" data-f="count">
-        <span class="looks">${p.confident ? "" : '<b>check</b> '}${esc(p.looks.join(", "))}</span></div>`;
-    }).join("") + `<button id="applyScan" class="pack wide">Add to inventory</button>` : empty("No items found.");
-  }
-  $("#scanResult").addEventListener("change", (e) => {
-    const row = e.target.closest(".scanrow"); if (!row) return;
-    const p = pending[+row.dataset.i], f = e.target.dataset.f;
-    if (f === "on") p.skip = !e.target.checked;
-    if (f === "count") p.count = Math.max(0, parseInt(e.target.value, 10) || 0);
-    if (f === "name") { p.name = canonicalItem(e.target.value) || p.name; p.renamed = true; p.confident = true; renderPending(); }
-  });
-  $("#scanResult").addEventListener("click", (e) => {
-    if (e.target.id !== "applyScan") return;
-    const container = $("#scanContainer").value, mode = $("#scanMode").value;
-    const items = {};
-    pending.filter((p) => !p.skip && p.count > 0).forEach((p) => (items[p.name] = (items[p.name] || 0) + p.count));
-    change(() => {
-      if (mode === "replace" && state.scans[container]) Object.entries(state.scans[container]).forEach(([n, q]) => adjust(n, -q));
-      Object.entries(items).forEach(([n, q]) => adjust(n, q));
-      pending.forEach((p) => { if (p.unit_value != null && state.prices[p.name] == null) state.prices[p.name] = p.unit_value; });
-      // remember corrections: the model's guess maps to the player's name, and what the icon looks like
-      state.aliases = state.aliases || {}; state.looks = state.looks || {}; state.icons = state.icons || {};
-      pending.filter((p) => !p.skip && p.icon).forEach((p) => (state.icons[p.name] = p.icon));
-      pending.filter((p) => !p.skip).forEach((p) => {
-        if (p.renamed && p.guess !== p.name) state.aliases[p.guess] = p.name;
-        if (p.renamed && p.looks.length) state.looks[p.name] = p.looks[0];
-      });
-      if (mode === "replace") state.scans[container] = items;
-      else { const prev = state.scans[container] || {}; Object.entries(items).forEach(([n, q]) => (prev[n] = (prev[n] || 0) + q)); state.scans[container] = prev; }
-    });
-    pending = []; $("#scanResult").innerHTML = ""; $("#scanPreview").innerHTML = ""; scanImages = []; $("#scanFiles").value = ""; $("#scanBtn").disabled = true;
-    scanMsg(`${container} added to inventory.` + (state.sel.length ? "" : " Pick target recipes from Closest sets."));
-    showTab("status");
-  });
 
   render();
-  window.RR_TEST = { showScanResult };
-  window.RR = { runCommand, analyze, get state() { return state; } }; // for testing
+  // shared with scan.js
+  window.RR = { runCommand, analyze, canonicalItem, tagFor, adjust, change, showTab, msg, knownNames, esc,
+    get state() { return state; } };
 })();

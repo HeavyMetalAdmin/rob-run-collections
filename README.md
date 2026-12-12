@@ -2,7 +2,7 @@
 
 A phone-friendly web app for tracking Collection Table recipes in ROB RUN during live runs.
 
-- **Screenshot scan**: upload storage/bag/trunk screenshots and Claude reads every item and count; you review the list before it's added. A rescan of the same container replaces its last scan instead of double counting.
+- **Screenshot scan, all on your computer**: no account or API key. It finds the grid, splits it into items, matches each icon to ones it has learned and reads the stack counts. Anything unsure is marked "check"; your fixes teach it. After a scan you get a marked-up picture (red = sell, green = set, blue = keep).
 - Every item that isn't in a collection recipe is marked **can sell**; protected items are marked **keep**
 - **Values**: set a sell value per item (tap "set value" or `price Alcohol 1200`); see collections ready, can-sell value, inventory value and total packed so far
 - Running inventory ledger with quick + / − buttons, saved in your browser
@@ -20,7 +20,7 @@ To use it on your phone, turn on GitHub Pages for this repo (Settings > Pages > 
 
 ## Screenshot scanning
 
-Open **More**, paste your Anthropic API key (from console.anthropic.com) and save. The key stays in your browser and is sent only to api.anthropic.com. Each scan is billed to that key.
+Set the number of columns in the grid (6 for Small Storage; it's remembered per container), choose screenshots and press Scan. The starter icon library in `refs.js` comes from the first Small Storage screenshot; everything you confirm is saved in your browser.
 
 ## Edit recipes
 
