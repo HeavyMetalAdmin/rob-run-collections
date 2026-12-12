@@ -113,7 +113,7 @@
       <input id="itemFilter" type="search" placeholder="Search items">
       <select id="itemKind">
         <option value="all">All items</option><option value="owned">Owned</option><option value="collection">Set items</option>
-        <option value="junk">Sellables</option><option value="protected">Keep</option><option value="noprice">No value yet</option>
+        <option value="junk">Sellables</option><option value="protected">Keep</option><option value="noprice">No value yet</option><option value="mfdiff">Price differs from MetaForge</option>
       </select>
     </div>
     <div class="row">
@@ -157,6 +157,13 @@
       <li><code>price Alcohol 1200</code> sets the sell value of one item</li>
       <li><code>Undo</code> reverts the last change</li>
     </ul>
+    <h2>MetaForge item data</h2>
+    <p class="note" id="mfStatus"></p>
+    <div class="chips">
+      <button id="mfRefresh">Refresh from MetaForge</button>
+      <label class="upload small"><input id="mfFile" type="file" accept=".json,.js,application/json" hidden><span>Import API file</span></label>
+    </div>
+    <p class="note">Gives pictures, type and rarity for every item, and a second opinion on prices. Your price list stays the price used; differences show on the Items tab. If Refresh is blocked by the browser, run <code>python tools/update_metaforge.py</code> in the app folder and reload, or save the API page (metaforge.app/api/rob-run/items?limit=500&amp;page=1) and import it.</p>
     <h2>Backup</h2>
     <div class="chips">
       <button id="exportBtn">Copy backup</button>
@@ -172,6 +179,7 @@
 <script src="data.js"></script>
 <script src="itemdb.js"></script>
 <script src="itemprices.js"></script>
+<script src="metaforge.js"></script>
 <script src="app.js"></script>
 <script src="refs.js"></script>
 <script src="scan.js"></script>

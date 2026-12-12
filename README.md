@@ -51,3 +51,11 @@ Packing a set logs its crate value, "Sold" on a Sell list tile logs the sale, an
 ## Capture from the game
 
 "Capture game window" (Scan tab) and "Capture from game" (active collections box) use the browser's own screen-share picker. You pick the ROB RUN window once; each press copies a single frame, which is then scanned like an uploaded screenshot. Nothing runs continuously, and the app never reads game memory, injects anything or sends keys or clicks, so there is nothing for Easy Anti-Cheat to detect. Works from the index.html file in Chrome or Edge; use borderless windowed mode.
+
+## MetaForge item data
+
+`tools/update_metaforge.py` downloads every item from the MetaForge API (`https://metaforge.app/api/rob-run/items`) into `metaforge.js`, which the app loads on start. Run it from the app folder with `python tools/update_metaforge.py` (Python 3, no extra packages). More > "Refresh from MetaForge" tries the same from the browser, and "Import API file" loads a saved API response.
+
+Each item has: slug, name, category, type, rarity (1 Common, 2 Uncommon, 4 Epic, ...), icon (a code such as `alcohol_1`; the picture is `https://static.metaforge.app/rob-run/items/<icon>.webp`), size, stack, sell and buy. Variants such as the 13 Room Keys are separate entries with the same name.
+
+The app uses it for pictures, type and rarity. Prices: your own value first, then the price list (itemprices.js), then MetaForge for items the list doesn't have. When MetaForge disagrees with the price list, the Items tab shows "MetaForge says $X" (filter: Price differs from MetaForge).

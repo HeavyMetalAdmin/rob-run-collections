@@ -73,10 +73,32 @@
   }
   const have = (item) => state.inv[item] || 0;
   const LIST = window.RR_ITEM_PRICES || {};
+  // ---------- MetaForge data (pictures, type, rarity, prices) ----------
+  const MF_KEY = "rr-metaforge";
+  const MF_IMG = "https://static.metaforge.app/rob-run/items/";
+  const RARITY = { 1: "Common", 2: "Uncommon", 3: "Rare", 4: "Epic", 5: "Legendary", 6: "Exotic" };
+  let mf = null, mfIndex = new Map();
+  function setMF(data) {
+    mf = data && data.items && data.items.length ? data : null;
+    mfIndex = new Map();
+    (mf ? mf.items : []).forEach((i) => { const k = norm(i.name || ""); if (!mfIndex.has(k)) mfIndex.set(k, []); mfIndex.get(k).push(i); });
+  }
+  (function loadMF() {
+    let local = null;
+    try { local = JSON.parse(localStorage.getItem(MF_KEY)); } catch (e) {}
+    const file = window.RR_METAFORGE;
+    setMF(local && (!file || (local.at || 0) >= (file.at || 0)) ? local : file);
+  })();
+  const baseName = (n) => n.replace(/\s*\[.*\]$/, "");
+  const mfFor = (n) => mfIndex.get(norm(baseName(n))) || [];
+  // One MetaForge sell price, only when the item has a single entry there.
+  const mfPrice = (n) => { const m = mfFor(n); return m.length === 1 && m[0].sell != null ? m[0].sell : null; };
+  const mfIcon = (n) => { const m = mfFor(n).find((i) => i.icon); return m ? (/^https?:/.test(m.icon) ? m.icon : MF_IMG + m.icon.replace(/^\//, "") + (/\.\w+$/.test(m.icon) ? "" : ".webp")) : null; };
   const listPrice = (item) => (LIST[item] != null ? LIST[item] : null);
   const unsellable = (item) => item in LIST && LIST[item] == null;
   // Your own value wins; otherwise the price list.
-  const priceOf = (item) => (state.prices[item] != null ? state.prices[item] : listPrice(item));
+  const priceOf = (item) => (state.prices[item] != null ? state.prices[item] : listPrice(item) != null ? listPrice(item) : item in LIST ? null : mfPrice(item));
+  const mfDiff = (n) => { const a = listPrice(n), b = mfPrice(n); return a != null && b != null && a !== b; };
 
   // ---------- analysis ----------
   function analyze() {
@@ -225,7 +247,9 @@
 
   // ---------- item database ----------
   function allItemNames() {
-    const s = new Set([...recipeItems, ...D.protectedItems, ...Object.keys(LIST), ...Object.keys(state.inv), ...Object.keys(state.prices), ...(state.customItems || []),
+    const listKeys = Object.keys(LIST);
+    const mfNames = mf ? mf.items.map((i) => i.name).filter((n) => n && !(n in LIST) && !listKeys.some((k) => k.startsWith(n + " ["))) : [];
+    const s = new Set([...recipeItems, ...D.protectedItems, ...listKeys, ...mfNames, ...Object.keys(state.inv), ...Object.keys(state.prices), ...(state.customItems || []),
       ...((window.RR_REFS || {}).items || []).map((x) => canonicalItem(x.name))]);
     return [...s].filter(Boolean).sort((a, b) => a.localeCompare(b));
   }
@@ -236,6 +260,7 @@
       if (f && !norm(n).includes(f) && !norm(gameName[n] || "").includes(f)) return false;
       if (kind === "owned") return have(n) > 0;
       if (kind === "noprice") return priceOf(n) == null && !unsellable(n);
+      if (kind === "mfdiff") return mfDiff(n);
       if (kind !== "all") return tagFor(n) === kind;
       return true;
     });
@@ -248,6 +273,8 @@
         <div class="dbname">${esc(n)}${gameName[n] ? `<small>${esc(gameName[n])}</small>` : ""}</div>
         <div><span class="tag ${t}">${label[t]}</span>${q ? ` <span class="have">have ${q}</span>` : ""}</div>
         ${unsellable(n) && state.prices[n] == null ? `<span class="sub">can't be sold</span>` : `<button class="price" data-price="${esc(n)}">${p != null ? money(p) + " each" + (state.prices[n] != null && listPrice(n) != null && state.prices[n] !== listPrice(n) ? ` (list ${money(listPrice(n))})` : "") : est ? "about " + money(Math.round(est)) + "?" : "set value"}</button>`}
+        ${(() => { const m = mfFor(n)[0]; if (!m) return ""; const r = RARITY[m.rarity] || ""; return `<div class="dbsets">${esc([r, m.type].filter(Boolean).join(" · "))}</div>`; })()}
+        ${mfDiff(n) ? `<span class="tag mfdiff">MetaForge says ${money(mfPrice(n))}</span>` : !(n in LIST) && state.prices[n] == null && mfPrice(n) != null ? `<span class="sub">price from MetaForge</span>` : ""}
         ${sets.length ? `<div class="dbsets">${sets.map((r) => esc(r.name)).join(", ")}</div>` : ""}</div>`;
     }).join("") : empty("No items match.");
   }
@@ -290,6 +317,7 @@
       `<div class="item"><span class="name">${esc(x.r.name)}<span class="sub">${x.got}/${x.need} pieces, ${money(x.r.value)}</span></span>${state.sel.includes(x.r.name) ? '<span class="tag collection">active</span>' : `<button data-select="${esc(x.r.name)}">Select</button>`}</div>`).join("") : empty("Add items to see progress.");
 
     if (window.RR_CAPTURE) window.RR_CAPTURE.update();
+    renderMFStatus();
     renderActive(); renderWipe(); renderItems(); renderInventory(); renderRecipes(); renderLoot(); renderMarked();
     $("#allItems").innerHTML = knownNames.map((n) => `<option value="${esc(n)}">`).join("");
   }
@@ -297,7 +325,7 @@
   function countRecipes(list) { const m = new Map(); list.forEach((r) => m.set(r, (m.get(r) || 0) + 1)); return [...m]; }
   function countNames(list) { return countRecipes(list).map(([r, k]) => r.name + (k > 1 ? " x" + k : "")); }
   function tagFor(n) { return isSetItem(n) ? "collection" : isProtected(n) ? "protected" : "junk"; }
-  const iconOf = (n) => (state.icons || {})[n] || (window.RR_ITEM_PICS || {})[n];
+  const iconOf = (n) => (state.icons || {})[n] || (window.RR_ITEM_PICS || {})[n] || mfIcon(n);
   const iconImg = (n, cls) => iconOf(n) ? `<img class="${cls || "ico"}" src="${iconOf(n)}" alt="">` : "";
   function sellTile(n, q) {
     const p = priceOf(n);
@@ -479,6 +507,49 @@
     if (e.target.id === "apCapture") capture("panel");
     else if (e.target.id === "capInv") capture("inv");
     else if (e.target.classList && e.target.classList.contains("capstop")) window.RR_CAPTURE.stop();
+  });
+  function renderMFStatus() {
+    const el = $("#mfStatus"); if (!el) return;
+    if (!mf) { el.textContent = "No MetaForge data loaded yet."; return; }
+    const diffs = Object.keys(LIST).filter(mfDiff).length;
+    el.textContent = `${mf.items.length} MetaForge items loaded${mf.at ? ", updated " + new Date(mf.at).toLocaleString() : ""}. ${diffs} price${diffs === 1 ? " differs" : "s differ"} from your price list.`;
+  }
+  function useMF(items, how) {
+    const data = { at: Date.now(), items: items.map((i) => ({ slug: i.slug, name: i.name, category: i.category, type: i.type, tier: i.tier, rarity: i.rarity, note: i.note, icon: i.icon, size: i.size, stack: i.stack, sell: i.sell, buy: i.buy })) };
+    try { localStorage.setItem(MF_KEY, JSON.stringify(data)); } catch (e) {}
+    setMF(data); render();
+    msg(`${how}: ${data.items.length} items from MetaForge.`);
+  }
+  const mfItemsOf = (p) => (Array.isArray(p) ? p : (p && (p.items || p.data)) || []);
+  $("#mfRefresh").addEventListener("click", async () => {
+    msg("Asking MetaForge...");
+    try {
+      let all = [], seen = new Set();
+      for (let page = 1; page <= 20; page++) {
+        const r = await fetch(`https://metaforge.app/api/rob-run/items?limit=500&page=${page}`);
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const batch = mfItemsOf(await r.json());
+        const fresh = batch.filter((i) => !seen.has(i.slug || i.name));
+        fresh.forEach((i) => seen.add(i.slug || i.name));
+        all = all.concat(fresh);
+        if (!fresh.length || batch.length < 500) break;
+      }
+      if (!all.length) throw new Error("no items");
+      useMF(all, "Refreshed");
+    } catch (e) {
+      msg("The browser couldn't reach MetaForge from this page (" + (e.message || e) + "). Run python tools/update_metaforge.py in the app folder, then reload.", true);
+    }
+  });
+  document.addEventListener("change", async (e) => {
+    if (e.target.id !== "mfFile" || !e.target.files[0]) return;
+    try {
+      let t = await e.target.files[0].text();
+      t = t.replace(/^[\s\S]*?window\.RR_METAFORGE\s*=\s*/, "").replace(/;\s*$/, "");
+      const items = mfItemsOf(JSON.parse(t));
+      if (!items.length) throw 0;
+      useMF(items, "Imported");
+    } catch (err) { msg("That file isn't MetaForge item data.", true); }
+    e.target.value = "";
   });
   $("#wipeAdd").addEventListener("click", () => {
     const v = parseInt(($("#wipeAmt").value || "").replace(/[^\d]/g, ""), 10);
