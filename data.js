@@ -18,7 +18,11 @@ window.RR_DATA = {
     "Precious Sapphire Gin": "Diamond Breeze Bottle",
     "Almara Silver Tequila": "Omega Bottle",
     "Red Anchor Cognac": "Eclipse Bottle",
-    "Blazeburn Whiskey": "Old Pocket Bottle"
+    "Blazeburn Whiskey": "Old Pocket Bottle",
+    "Green Crystals": "Crystalline Powder [Uncommon]",
+    "Ornate Knife": "Aeron Collectible Knife",
+    "Graphics Card": "HD X900 Graphics Card",
+    "Gold Chain": "GUDDI Necklace"
   },
 
   // Hints for the screenshot scanner: what an icon looks like -> item name.
