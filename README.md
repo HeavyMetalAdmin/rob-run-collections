@@ -20,7 +20,7 @@ To use it on your phone, turn on GitHub Pages for this repo (Settings > Pages > 
 
 ## Screenshot scanning
 
-Set the number of columns in the grid (6 for Small Storage; it's remembered per container), choose screenshots and press Scan. The starter icon library in `refs.js` comes from the first Small Storage screenshot; everything you confirm is saved in your browser.
+Add screenshots (tap ✕ to drop one), then press Scan. The grid size is found automatically. The starter icon library in `refs.js` comes from the first Small Storage screenshot; everything you confirm is saved in your browser.
 
 ## Edit recipes
 

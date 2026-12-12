@@ -43,19 +43,20 @@
   // A grid line is a thin strip that differs from the pixels on BOTH sides of it.
   function lineScoreX(P, x, y0, y1) {
     const { W } = P, out = [];
-    if (x < 2 || x > W - 3) return 0;
+    if (x < 4 || x > W - 5) return 0;
     for (let y = y0; y < y1; y++) {
       const i = y * W + x;
-      out.push(Math.min(cdiff(P, i, i - 2), cdiff(P, i, i + 2)));
+      // thin lines (2 px) and thicker ones on bigger screenshots (4 px)
+      out.push(Math.max(Math.min(cdiff(P, i, i - 2), cdiff(P, i, i + 2)), Math.min(cdiff(P, i, i - 3), cdiff(P, i, i + 3)), Math.min(cdiff(P, i, i - 4), cdiff(P, i, i + 4))));
     }
     return median(out);
   }
   function lineScoreY(P, y, x0, x1) {
     const { W, H } = P, out = [];
-    if (y < 2 || y > H - 3) return 0;
+    if (y < 4 || y > H - 5) return 0;
     for (let x = x0; x < x1; x++) {
       const i = y * W + x;
-      out.push(Math.min(cdiff(P, i, i - 2 * W), cdiff(P, i, i + 2 * W)));
+      out.push(Math.max(Math.min(cdiff(P, i, i - 2 * W), cdiff(P, i, i + 2 * W)), Math.min(cdiff(P, i, i - 3 * W), cdiff(P, i, i + 3 * W)), Math.min(cdiff(P, i, i - 4 * W), cdiff(P, i, i + 4 * W))));
     }
     return median(out);
   }
@@ -67,7 +68,7 @@
   function bestComb(prof, Pmin, Pmax, fixedP) {
     let best = { s: -1, P: 0, o: 0 };
     const peak = (i) => Math.max(prof[i] || 0, prof[i + 1] || 0, prof[i - 1] || 0);
-    for (let P = fixedP || Pmin; P <= (fixedP || Pmax); P += 0.25) {
+    for (let P = fixedP || Pmin; P <= (fixedP || Pmax); P += fixedP ? 1 : 0.25) {
       for (let o = 0; o < P; o++) {
         let s = 0, k = 0;
         for (let x = o; x < prof.length; x += P) { s += peak(Math.round(x)); k++; }
@@ -77,20 +78,43 @@
     }
     return best;
   }
-  function detectGrid(P, cols) {
-    const px = profile(P, "x");
-    const guess = P.W / cols;
-    const bx = bestComb(px, guess * 0.85, guess * 1.02);
-    const py = profile(P, "y");
-    const by = bestComb(py, 0, 0, bx.P); // cells are square
-    // step back to the first line that still fits, then fit the columns and rows
+  // Finds the slot size on its own: tries every size and keeps the one whose lines fall on the grid
+  // while the points half way between them do not.
+  function bestCombs(prof, Pmin, Pmax) {
+    // soft "is there a line here" (0..1), so the strong outer frame does not outweigh the thin slot lines
+    const peak = (i) => Math.max(0, Math.min(1, (Math.max(prof[i] || 0, prof[i + 1] || 0, prof[i - 1] || 0) - 5) / 7));
+    const out = [];
+    for (let P = Pmin; P <= Pmax; P += 0.5) {
+      let best = { s: -1, P, o: 0 };
+      for (let o = 0; o < P; o++) {
+        // lines at the slot edges and none half way between them: only the true slot size does both
+        let s = 0, k = 0;
+        for (let x = o; x < prof.length; x += P) { s += peak(Math.round(x)) - peak(Math.round(x + P / 2)); k++; }
+        if (k < 4) continue;
+        s /= k;
+        if (s > best.s) best = { s, P, o };
+      }
+      out.push(best);
+    }
+    return out;
+  }
+  function detectGrid(P) {
+    const px = profile(P, "x"), py = profile(P, "y");
+    const short = Math.min(P.W, P.H);
+    // slots are square, so the same size has to fit across and down; grids are 4 to 20 slots across
+    const cx = bestCombs(px, Math.max(24, short / 20), short / 3.5), cy = bestCombs(py, Math.max(24, short / 20), short / 3.5);
+    let pick = cx[0], ps = -Infinity;
+    cx.forEach((c, i) => { const sc = c.s + (cy[i] ? cy[i].s : 0); if (sc > ps) { ps = sc; pick = c; } });
+    // refine around it
+    const fine = bestComb(px, pick.P - 1, pick.P + 1);
+    const bx = fine.s >= pick.s ? fine : pick;
+    const by = bestComb(py, 0, 0, bx.P); // slots are square
     let x0 = bx.o, y0 = by.o;
     const slack = bx.P * 0.08;
     while (x0 - bx.P >= -slack) x0 -= bx.P;
     while (y0 - bx.P >= -slack) y0 -= bx.P;
-    // if a full row of columns does not fit, the comb found a line one cell too far right
-    while (x0 + bx.P * cols > P.W + slack && x0 - bx.P >= -slack * 3) x0 -= bx.P;
     x0 = Math.max(0, x0); y0 = Math.max(0, y0);
+    const cols = Math.floor((P.W - x0 + slack) / bx.P);
     const rows = Math.floor((P.H - y0 + slack) / bx.P);
     return { x0, y0, P: bx.P, cols, rows };
   }
@@ -102,13 +126,14 @@
     const { W } = P;
     const at = (u, v) => (axis === "x" ? v * W + u : u * W + v); // u along the normal, v along the border
     from = Math.round(from); to = Math.round(to);
-    for (let q = Math.round(pos) - 3; q <= Math.round(pos) + 3; q++) {
-      if (q < 4 || q > (axis === "x" ? P.W : P.H) - 5) continue;
+    const reach = Math.max(3, Math.round((to - from) * 0.05)); // lines get thicker on bigger screenshots
+    for (let q = Math.round(pos) - reach - 1; q <= Math.round(pos) + reach + 1; q++) {
+      if (q < reach + 2 || q > (axis === "x" ? P.W : P.H) - reach - 3) continue;
       const lum = [], edge = [];
       for (let v = from; v < to; v++) {
         const i = at(q, v), p4 = i * 4;
         lum.push((P.d[p4] + P.d[p4 + 1] + P.d[p4 + 2]) / 3);
-        edge.push(Math.max(cdiff(P, i, at(q - 3, v)), cdiff(P, i, at(q + 3, v))));
+        edge.push(Math.max(cdiff(P, i, at(q - reach, v)), cdiff(P, i, at(q + reach, v))));
       }
       const mean = lum.reduce((x, y) => x + y, 0) / lum.length;
       const sd = Math.sqrt(lum.reduce((x, y) => x + (y - mean) * (y - mean), 0) / lum.length);
@@ -119,9 +144,9 @@
   function cellBox(g, c, r) { return { x1: g.x0 + c * g.P, y1: g.y0 + r * g.P, x2: g.x0 + (c + 1) * g.P, y2: g.y0 + (r + 1) * g.P }; }
   function edgeEnergy(P, b) {
     const { W, L } = P; let s = 0, n = 0;
-    const m = (b.x2 - b.x1) * 0.15;
+    const m = (b.x2 - b.x1) * 0.15, k = Math.max(1, Math.round(Math.min(b.x2 - b.x1, b.y2 - b.y1) / 50)); // same measure at any screenshot size
     for (let y = Math.round(b.y1 + m); y < b.y2 - m; y += 2)
-      for (let x = Math.round(b.x1 + m); x < b.x2 - m; x += 2) { const i = y * W + x; s += Math.abs(L[i] - L[i + 1]) + Math.abs(L[i] - L[i + W]); n++; }
+      for (let x = Math.round(b.x1 + m); x < b.x2 - m; x += 2) { const i = y * W + x; s += Math.abs(L[i] - L[i + k]) + Math.abs(L[i] - L[i + k * W]); n++; }
     return n ? s / n : 0;
   }
   function findTiles(P, g) {
@@ -265,14 +290,15 @@
     if (!gl.length) return { count: 1, sure: true, glyphs: [] };
     const T = allDigits(); let sure = true, str = "";
     for (const g of gl) {
-      let best = null;
+      let best = null, runner = 1;
       for (const [dg, list] of Object.entries(T)) for (const { v: t, synth } of list) {
         let s = 0; for (let i = 0; i < t.length; i++) s += Math.abs(t[i] - g.v[i]);
         s /= t.length;
-        if (!best || s < best.s) best = { dg, s, synth };
+        if (!best || s < best.s) { if (best && best.dg !== dg) runner = best.s; best = { dg, s, synth }; }
+        else if (dg !== best.dg && s < runner) runner = s;
       }
       if (!best) { sure = false; str += "?"; continue; }
-      if (best.s > 0.2 || best.synth) sure = false; // 7 and 9 start as stand-ins until you confirm one
+      if (best.s > 0.2 || best.synth || runner - best.s < 0.04) sure = false; // 7 and 9 start as stand-ins until you confirm one
       str += best.dg;
     }
     const n = parseInt(str.replace(/\?/g, ""), 10);
@@ -283,28 +309,33 @@
   let shots = []; // {canvas, P, grid, tiles}
   let pending = []; // one per tile
   function scanMsg(t, err) { const m = $("#scanMsg"); m.textContent = t; m.className = "msg" + (err ? " err" : ""); }
-  const colsKey = () => "rr-cols-" + $("#scanContainer").value;
-  $("#scanCols").value = localStorage.getItem(colsKey()) || 6;
-  $("#scanContainer").addEventListener("change", () => ($("#scanCols").value = localStorage.getItem(colsKey()) || 6));
-  $("#scanCols").addEventListener("change", () => localStorage.setItem(colsKey(), $("#scanCols").value));
 
   $("#scanFiles").addEventListener("change", async (e) => {
     const files = [...e.target.files].slice(0, 10);
     const canvases = await Promise.all(files.map(loadFile));
-    shots = canvases.map((canvas) => ({ canvas }));
-    $("#scanPreview").innerHTML = "";
-    canvases.forEach((c) => { const img = new Image(); img.src = c.toDataURL("image/jpeg", 0.6); $("#scanPreview").appendChild(img); });
+    shots = shots.concat(canvases.map((canvas) => ({ canvas, thumb: canvas.toDataURL("image/jpeg", 0.6) })));
+    e.target.value = "";
+    resetScan();
+  });
+  function resetScan() {
+    pending = [];
+    $("#scanPreview").innerHTML = shots.map((s, i) => `<div class="thumb"><img src="${s.thumb}" alt=""><button class="del" data-del="${i}" title="Remove this screenshot">✕</button></div>`).join("");
     $("#scanBtn").disabled = !shots.length;
     $("#scanResult").innerHTML = ""; $("#scanMarked").hidden = true;
-    scanMsg(shots.length ? `${shots.length} screenshot(s) ready.` : "");
+    scanMsg(shots.length ? `${shots.length} screenshot(s) ready. Tap ✕ to remove one, or add more.` : "");
+  }
+  $("#scanPreview").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-del]"); if (!b) return;
+    e.stopPropagation();
+    shots.splice(+b.dataset.del, 1);
+    resetScan();
   });
 
   function scanAll() {
-    const cols = Math.max(2, parseInt($("#scanCols").value, 10) || 6);
     pending = [];
     shots.forEach((s, si) => {
       s.P = pixels(s.canvas);
-      s.grid = detectGrid(s.P, cols);
+      s.grid = detectGrid(s.P);
       s.tiles = findTiles(s.P, s.grid);
       s.tiles.forEach((t) => {
         const f = fingerprint(s.P, t.box);
@@ -360,9 +391,10 @@
   }
   function drawMarked() {
     const out = $("#scanMarked");
+    out.innerHTML = "";
     if (!shots.length || !shots[0].grid) { out.hidden = true; return; }
-    const m = markShot(0);
-    out.width = m.width; out.height = m.height; out.getContext("2d").drawImage(m, 0, 0); out.hidden = false;
+    shots.forEach((s, i) => { const m = markShot(i); m.className = "markedcanvas"; out.appendChild(m); });
+    out.hidden = false;
   }
 
   function renderPending() {
@@ -410,9 +442,11 @@
     const container = $("#scanContainer").value, mode = $("#scanMode").value;
     const items = {};
     pending.filter((p) => !p.skip && p.count > 0).forEach((p) => (items[p.name] = (items[p.name] || 0) + p.count));
-    const marked = shots.length ? markShot(0) : null;
-    let url = null;
-    if (marked) { const k = Math.min(1, 700 / marked.width), c = document.createElement("canvas"); c.width = marked.width * k; c.height = marked.height * k; c.getContext("2d").drawImage(marked, 0, 0, c.width, c.height); url = c.toDataURL("image/jpeg", 0.75); }
+    const urls = shots.map((s, i) => {
+      const marked = markShot(i), k = Math.min(1, 700 / marked.width), c = document.createElement("canvas");
+      c.width = marked.width * k; c.height = marked.height * k; c.getContext("2d").drawImage(marked, 0, 0, c.width, c.height);
+      return c.toDataURL("image/jpeg", 0.75);
+    });
     A.change(() => {
       const state = A.state;
       if (mode === "replace" && state.scans[container]) Object.entries(state.scans[container]).forEach(([n, q]) => A.adjust(n, -q));
@@ -422,7 +456,7 @@
       state.icons = state.icons || {};
       pending.filter((p) => !p.skip).forEach((p) => { if (!state.icons[p.name]) state.icons[p.name] = p.icon; });
       state.marked = state.marked || {};
-      if (url) state.marked[container] = url;
+      if (urls.length) state.marked[container] = mode === "replace" ? urls : [].concat(state.marked[container] || [], urls).slice(-4);
       learn(state);
     });
     pending = []; shots = [];
@@ -432,5 +466,5 @@
   });
 
   // exposed for building the starter library and for tests
-  window.RR_SCAN = { loadFile, pixels, detectGrid, findTiles, fingerprint, digitGlyphs, readCount, match, get pending() { return pending; }, get shots() { return shots; }, scanAll };
+  window.RR_SCAN = { bestCombs, profile, loadFile, pixels, detectGrid, findTiles, fingerprint, digitGlyphs, readCount, match, get pending() { return pending; }, get shots() { return shots; }, scanAll };
 })();

@@ -315,8 +315,8 @@
   // Status: marked-up pictures of the last scan of each container
   function renderMarked() {
     const m = state.marked || {};
-    $("#markedList").innerHTML = Object.keys(m).length ? Object.entries(m).map(([c, url]) =>
-      `<figure class="marked"><img src="${url}" alt="${esc(c)} scan"><figcaption>${esc(c)}: red = sell, green = set, blue = keep</figcaption></figure>`).join("") : "";
+    $("#markedList").innerHTML = Object.entries(m).map(([c, urls]) => [].concat(urls).map((url) =>
+      `<figure class="marked"><img src="${url}" alt="${esc(c)} scan"><figcaption>${esc(c)}: red = sell, green = set, blue = keep</figcaption></figure>`).join("")).join("");
   }
 
   render();

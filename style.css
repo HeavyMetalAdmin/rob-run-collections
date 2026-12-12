@@ -93,3 +93,5 @@ img.ico { width: 40px; height: 40px; object-fit: contain; border-radius: 6px; ba
 .scanrow.unsure input[type=number].unsure, .scanrow input.unsure { border-color: var(--unique); }
 .totals .tot-set { border-color: #2f6a3d; } .totals .tot-set b { color: var(--green); }
 .totals .tot-sell { border-color: #6a2f2f; } .totals .tot-sell b { color: var(--warn); }
+.thumbs .thumb { position: relative; }
+.thumbs .del { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; padding: 0; border-radius: 50%; background: var(--warn); color: #fff; border: 0; font-size: 13px; line-height: 24px; }

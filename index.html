@@ -57,15 +57,14 @@
         <option value="add">Separate container, add to totals</option>
       </select>
     </div>
-    <div class="row small"><label class="note" style="flex:1">Columns in this grid <input id="scanCols" type="number" min="2" max="20" value="6" style="width:70px;flex:none"></label></div>
     <label class="upload">
       <input id="scanFiles" type="file" accept="image/*" multiple>
-      <span>Choose or take screenshots</span>
+      <span>Add screenshots</span>
     </label>
     <div id="scanPreview" class="thumbs"></div>
     <button id="scanBtn" class="pack wide" disabled>Scan screenshots</button>
     <div id="scanMsg" class="msg"></div>
-    <canvas id="scanMarked" class="markedcanvas" hidden></canvas>
+    <div id="scanMarked" hidden></div>
     <div id="scanResult"></div>
   </section>
 
