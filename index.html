@@ -20,6 +20,7 @@
   <div id="cmdMsg" class="msg"></div>
   <nav>
     <button data-tab="status" class="on">Status</button>
+    <button data-tab="scan">Scan</button>
     <button data-tab="inventory">Inventory</button>
     <button data-tab="recipes">Recipes</button>
     <button data-tab="loot">Loot spots</button>
@@ -29,6 +30,7 @@
 
 <main>
   <section id="tab-status" class="tab on">
+    <div class="totals" id="totals"></div>
     <div class="block" id="statusBlock"></div>
     <button id="copyStatus" class="ghost">Copy status block</button>
     <h2>Ready to pack</h2>
@@ -41,6 +43,27 @@
     <div id="sellList"></div>
     <h2>Closest sets</h2>
     <div id="closestList"></div>
+  </section>
+
+  <section id="tab-scan" class="tab">
+    <p class="note">Upload screenshots of Small Storage, Bag, Trunk or Base Storage. Claude reads every item and count, then you check the list before it goes into your inventory.</p>
+    <div class="row">
+      <select id="scanContainer">
+        <option>Small Storage</option><option>Bag</option><option>Trunk</option><option>Base Storage</option><option>Other</option>
+      </select>
+      <select id="scanMode">
+        <option value="replace">Replaces last scan of this container</option>
+        <option value="add">Separate container, add to totals</option>
+      </select>
+    </div>
+    <label class="upload">
+      <input id="scanFiles" type="file" accept="image/*" multiple>
+      <span>Choose or take screenshots</span>
+    </label>
+    <div id="scanPreview" class="thumbs"></div>
+    <button id="scanBtn" class="pack wide" disabled>Scan screenshots</button>
+    <div id="scanMsg" class="msg"></div>
+    <div id="scanResult"></div>
   </section>
 
   <section id="tab-inventory" class="tab">
@@ -84,8 +107,22 @@
       <li><code>Status</code> shows the status tab</li>
       <li><code>+3 Electronics</code>, <code>-1 Alcohol</code>, <code>Electronics x10</code> (adds), <code>set Alcohol 4</code></li>
       <li><code>Pack [Recipe]</code> removes that set's items from inventory</li>
+      <li><code>price Alcohol 1200</code> sets the sell value of one item</li>
       <li><code>Undo</code> reverts the last change</li>
     </ul>
+    <h2>Screenshot scanning</h2>
+    <p class="note">Scanning uses your own Anthropic API key. It is stored only in this browser and sent only to api.anthropic.com. Get one at console.anthropic.com.</p>
+    <div class="row">
+      <input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off">
+      <button id="saveKey">Save key</button>
+    </div>
+    <div class="row">
+      <select id="model">
+        <option value="claude-opus-5-5">Claude Opus 5.5 (most accurate)</option>
+        <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (cheaper)</option>
+        <option value="claude-haiku-5-5">Claude Haiku 5.5 (cheapest)</option>
+      </select>
+    </div>
     <h2>Backup</h2>
     <div class="chips">
       <button id="exportBtn">Copy backup</button>

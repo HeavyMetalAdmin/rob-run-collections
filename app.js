@@ -38,8 +38,8 @@
   let state = load();
   let history = [];
   function load() {
-    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.inv && s.sel) return s; } catch (e) {}
-    return { inv: {}, sel: [], packed: 0 };
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.inv && s.sel) return { prices: {}, scans: {}, packed: 0, ...s }; } catch (e) {}
+    return { inv: {}, sel: [], packed: 0, prices: {}, scans: {} };
   }
   function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
   function snapshot() { history.push(JSON.stringify(state)); if (history.length > 50) history.shift(); }
@@ -48,6 +48,7 @@
     if (n === 0) delete state.inv[item]; else state.inv[item] = n;
   }
   const have = (item) => state.inv[item] || 0;
+  const priceOf = (item) => state.prices[item];
 
   // ---------- analysis ----------
   function analyze() {
@@ -99,15 +100,22 @@
     const a = analyze();
     const readyTotal = a.ready.reduce((s, r) => s + r.value, 0);
     $("#readyValue").textContent = money(readyTotal) + " ready";
+    const sellValue = a.sell.reduce((s, [n, q]) => s + (priceOf(n) || 0) * q, 0);
+    const unpriced = a.sell.filter(([n]) => priceOf(n) == null).length;
+    const invValue = Object.entries(state.inv).reduce((s, [n, q]) => s + (priceOf(n) || 0) * q, 0);
+    $("#totals").innerHTML =
+      `<div><small>Collections ready</small><b>${money(readyTotal)}</b></div>` +
+      `<div><small>Can sell</small><b>${money(sellValue)}</b>${unpriced ? `<small>${unpriced} unpriced</small>` : ""}</div>` +
+      `<div><small>Packed so far</small><b>${money(state.packed || 0)}</b></div>`;
 
     // status block
     const sel = a.selected.length ? a.selected.map((r) => r.name).join(", ") : "None selected";
     const rdy = a.ready.length ? countNames(a.ready).join(", ") : "None yet";
     const mis = a.missing.length ? a.missing.map((m) => `${m.item} x${m.need} -> ${m.loot.short}`).join("\n  ") : (a.selected.length ? "Nothing, active sets are complete" : "Select recipes to see what is missing");
-    const sl = a.sell.length ? a.sell.map(([n, q]) => `${n} x${q}`).join(", ") : "Nothing";
+    const sl = a.sell.length ? a.sell.map(([n, q]) => `${n} x${q}${priceOf(n) != null ? " (" + money(priceOf(n) * q) + ")" : ""}`).join(", ") + (sellValue ? ` = ${money(sellValue)}` : "") : "Nothing";
     $("#statusBlock").innerHTML =
-      `<b>Active Recipes:</b> ${esc(sel)}\n<b>Ready to Pack:</b> ${esc(rdy)}\n<b>Missing for Active Recipes:</b>\n  ${esc(mis)}\n<b>Safe to Sell or Toss:</b> ${esc(sl)}`;
-    $("#statusBlock").dataset.plain = `Active Recipes: ${sel}\nReady to Pack: ${rdy}\nMissing for Active Recipes:\n  ${mis}\nSafe to Sell or Toss: ${sl}`;
+      `<b>Active Recipes:</b> ${esc(sel)}\n<b>Ready to Pack:</b> ${esc(rdy)}\n<b>Missing for Active Recipes:</b>\n  ${esc(mis)}\n<b>Safe to Sell or Toss:</b> ${esc(sl)}\n<b>Inventory Value:</b> ${esc(money(invValue))} items, ${esc(money(readyTotal))} in ready sets`;
+    $("#statusBlock").dataset.plain = `Active Recipes: ${sel}\nReady to Pack: ${rdy}\nMissing for Active Recipes:\n  ${mis}\nSafe to Sell or Toss: ${sl}\nInventory Value: ${money(invValue)} items, ${money(readyTotal)} in ready sets`;
 
     $("#readyList").innerHTML = a.ready.length ? countRecipes(a.ready).map(([r, k]) =>
       `<div class="item"><span class="name">${esc(r.name)}${k > 1 ? " x" + k : ""}<span class="sub">${money(r.value * k)}</span></span><button class="pack" data-pack="${esc(r.name)}">Pack</button></div>`).join("") : empty("No complete sets yet.");
@@ -120,7 +128,7 @@
       : empty(a.selected.length ? "Active sets have everything they need." : "No active recipes. Pick some in the Recipes tab.");
 
     $("#savedList").innerHTML = a.saved.length ? a.saved.map(([n, q, sets]) => itemRow(n, q, sets.join(", "), "collection")).join("") : empty("Nothing extra.");
-    $("#sellList").innerHTML = (a.sell.length ? a.sell.map(([n, q]) => itemRow(n, q, "Not in any recipe", "junk")).join("") : empty("Nothing to sell."))
+    $("#sellList").innerHTML = (a.sell.length ? a.sell.map(([n, q]) => itemRow(n, q, "Not in any collection, can be sold", "junk")).join("") : empty("Nothing to sell."))
       + (a.prot.length ? `<div class="note">Keep (protected): ${a.prot.map(([n, q]) => esc(n) + " x" + q).join(", ")}</div>` : "");
     $("#closestList").innerHTML = a.closest.length ? a.closest.map((x) =>
       `<div class="item"><span class="name">${esc(x.r.name)}<span class="sub">${x.got}/${x.need} pieces, ${money(x.r.value)}</span></span>${state.sel.includes(x.r.name) ? '<span class="tag collection">active</span>' : `<button data-select="${esc(x.r.name)}">Select</button>`}</div>`).join("") : empty("Add items to see progress.");
@@ -134,18 +142,25 @@
   function tagFor(n) { return isProtected(n) ? "protected" : recipeItems.has(n) ? "collection" : "junk"; }
   function itemRow(n, q, sub, tag) {
     tag = tag || tagFor(n);
-    const label = { protected: "keep", collection: "set", junk: "sell" }[tag];
-    return `<div class="item"><span class="name">${esc(n)} <span class="tag ${tag}">${label}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</span>
+    const label = { protected: "keep", collection: "collection", junk: "can sell" }[tag];
+    const p = priceOf(n);
+    const priceBtn = `<button class="price" data-price="${esc(n)}">${p != null ? money(p) + " ea" + (q > 1 ? " · " + money(p * q) : "") : "set value"}</button>`;
+    return `<div class="item"><span class="name">${esc(n)} <span class="tag ${tag}">${label}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ""}${priceBtn}</span>
       <button data-dec="${esc(n)}">−</button><span class="qty">${q}</span><button data-inc="${esc(n)}">+</button></div>`;
   }
 
   function renderInventory() {
     const f = norm($("#invFilter").value || "");
     const rows = Object.entries(state.inv).filter(([n]) => !f || norm(n).includes(f)).sort((x, y) => x[0].localeCompare(y[0]));
-    $("#invList").innerHTML = rows.length ? rows.map(([n, q]) => {
+    const row = ([n, q]) => {
       const sets = D.recipes.filter((r) => r.items.some(([x]) => x === n)).map((r) => r.name);
-      return itemRow(n, q, sets.join(", "));
-    }).join("") : empty("Inventory is empty. Add items above or tap + on a recipe.");
+      return itemRow(n, q, sets.length ? sets.join(", ") : isProtected(n) ? "Protected, never sell" : "Not in any collection, can be sold");
+    };
+    const groups = [["Collection items", rows.filter(([n]) => tagFor(n) === "collection")], ["Can be sold", rows.filter(([n]) => tagFor(n) === "junk")], ["Protected", rows.filter(([n]) => tagFor(n) === "protected")]];
+    $("#invList").innerHTML = rows.length ? groups.filter(([, r]) => r.length).map(([t, r]) => {
+      const v = r.reduce((s, [n, q]) => s + (priceOf(n) || 0) * q, 0);
+      return `<h2>${t} (${r.reduce((s, [, q]) => s + q, 0)})${v ? " · " + money(v) : ""}</h2>` + r.map(row).join("");
+    }).join("") : empty("Inventory is empty. Scan a screenshot, add items above, or tap + on a recipe.");
   }
 
   let tierFilter = "all";
@@ -210,6 +225,10 @@
       const n = canonicalItem(m[1]); const q = +m[2];
       change(() => { if (q) state.inv[n] = q; else delete state.inv[n]; }); return msg(`${n} set to ${q}.`);
     }
+    if ((m = s.match(/^(?:price|value)\s+(.+?)\s+\$?([\d,]+)$/i))) {
+      const n = canonicalItem(m[1]); const v = +m[2].replace(/,/g, "");
+      change(() => (state.prices[n] = v)); return msg(`${n} worth ${money(v)} each.`);
+    }
     // quantity forms: "+3 Name", "-1 Name", "3 Name", "Name x3", "3x Name", "Name"
     let qty = 1, name = s;
     if ((m = s.match(/^([+-]?\d+)\s*x?\s+(.+)$/i))) { qty = +m[1]; name = m[2]; }
@@ -246,6 +265,13 @@
     else if (d.select) select(canonicalRecipe(d.select), true);
     else if (d.pack) pack(canonicalRecipe(d.pack));
     else if (d.sel) selectTier(d.sel);
+    else if (d.price) {
+      const cur = priceOf(d.price);
+      const v = prompt(`Sell value for one ${d.price} (blank to clear)`, cur != null ? cur : "");
+      if (v === null) return;
+      const num = parseInt(String(v).replace(/[^\d]/g, ""), 10);
+      change(() => { if (isNaN(num)) delete state.prices[d.price]; else state.prices[d.price] = num; });
+    }
   });
   $("#copyStatus").addEventListener("click", () => {
     const t = $("#statusBlock").dataset.plain;
@@ -261,6 +287,133 @@
   });
   $("#clearInv").addEventListener("click", () => { if (confirm("Clear all inventory counts? Selection is kept.")) { change(() => (state.inv = {})); msg("Inventory cleared. Type Undo to revert."); } });
 
+  // ---------- screenshot scanning ----------
+  const KEY_API = "rr-api-key", KEY_MODEL = "rr-model";
+  $("#apiKey").value = localStorage.getItem(KEY_API) || "";
+  $("#model").value = localStorage.getItem(KEY_MODEL) || "claude-opus-5-5";
+  $("#saveKey").addEventListener("click", () => { localStorage.setItem(KEY_API, $("#apiKey").value.trim()); msg($("#apiKey").value.trim() ? "API key saved in this browser." : "API key removed."); });
+  $("#model").addEventListener("change", () => localStorage.setItem(KEY_MODEL, $("#model").value));
+
+  let scanImages = [];
+  function scanMsg(t, err) { const m = $("#scanMsg"); m.textContent = t; m.className = "msg" + (err ? " err" : ""); }
+  function shrink(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const max = 2000, k = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        const url = c.toDataURL("image/jpeg", 0.9);
+        URL.revokeObjectURL(img.src);
+        resolve({ url, data: url.split(",")[1] });
+      };
+      img.onerror = reject;
+      img.src = URL.createObjectURL(file);
+    });
+  }
+  $("#scanFiles").addEventListener("change", async (e) => {
+    const files = [...e.target.files].slice(0, 10);
+    scanImages = await Promise.all(files.map(shrink));
+    $("#scanPreview").innerHTML = scanImages.map((i) => `<img src="${i.url}" alt="">`).join("");
+    $("#scanBtn").disabled = !scanImages.length;
+    $("#scanResult").innerHTML = ""; scanMsg(scanImages.length ? `${scanImages.length} screenshot(s) ready.` : "");
+  });
+
+  const SCAN_SCHEMA = {
+    type: "object", additionalProperties: false, required: ["items", "notes"],
+    properties: {
+      items: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "count", "unit_value"],
+        properties: { name: { type: "string" }, count: { type: "integer" }, unit_value: { anyOf: [{ type: "integer" }, { type: "null" }] } } } },
+      notes: { type: "string" }
+    }
+  };
+  function scanPrompt(container) {
+    return `These are screenshots of a ${container} inventory grid from the game ROB RUN.
+Scan each grid row by row, top to bottom, left to right, and list every item with its stack count. A slot with no number is a count of 1. If the same item appears in several slots, add the counts into one entry.
+Use the exact name from this list when the item matches one (collection items and protected items):
+${knownNames.join("; ")}
+Category stacks such as Medications, Electronics, Car Parts, Alcohol, Carabiner Set, Weapon Parts and Costume Jewelry should use those exact names. For anything not on the list, give the name as shown in the game.
+If a sell value or price for one unit is visible on screen, put it in unit_value as a whole number of dollars, otherwise null. Never guess a value.
+Use notes for anything unclear, such as a slot you could not read.`;
+  }
+
+  async function runScan() {
+    const key = localStorage.getItem(KEY_API);
+    if (!key) { scanMsg("Add your Anthropic API key under More first.", true); showTab("settings"); return; }
+    const model = localStorage.getItem(KEY_MODEL) || "claude-opus-5-5";
+    $("#scanBtn").disabled = true; scanMsg("Scanning… this can take up to a minute.");
+    const body = {
+      model, max_tokens: 16000,
+      output_config: { format: { type: "json_schema", schema: SCAN_SCHEMA } },
+      messages: [{ role: "user", content: [
+        ...scanImages.map((i) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: i.data } })),
+        { type: "text", text: scanPrompt($("#scanContainer").value) }
+      ] }]
+    };
+    const headers = { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" };
+    if (model !== "claude-haiku-5-5") { body.fallbacks = "default"; headers["anthropic-beta"] = "server-side-fallback-2026-07-01"; }
+    try {
+      const res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers, body: JSON.stringify(body) });
+      const out = await res.json();
+      if (!res.ok) throw new Error((out.error && out.error.message) || `HTTP ${res.status}`);
+      if (out.stop_reason === "refusal") throw new Error("Claude declined to read this image.");
+      if (out.stop_reason === "max_tokens") throw new Error("The answer was cut off. Try fewer screenshots at once.");
+      const text = (out.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+      const parsed = JSON.parse(text);
+      showScanResult(parsed);
+    } catch (err) {
+      scanMsg("Scan failed: " + err.message, true);
+    } finally { $("#scanBtn").disabled = !scanImages.length; }
+  }
+  $("#scanBtn").addEventListener("click", runScan);
+
+  let pending = [];
+  function showScanResult(parsed) {
+    const merged = new Map();
+    (parsed.items || []).forEach((it) => {
+      const n = canonicalItem(it.name); if (!n || !(it.count > 0)) return;
+      const cur = merged.get(n) || { name: n, count: 0, unit_value: null };
+      cur.count += it.count; if (it.unit_value != null) cur.unit_value = it.unit_value;
+      merged.set(n, cur);
+    });
+    pending = [...merged.values()];
+    scanMsg(`Found ${pending.length} item type(s). Check the list, fix anything wrong, then add it.` + (parsed.notes ? " Note: " + parsed.notes : ""));
+    renderPending();
+  }
+  function renderPending() {
+    $("#scanResult").innerHTML = pending.length ? pending.map((p, i) => {
+      const t = tagFor(p.name), label = { protected: "keep", collection: "collection", junk: "can sell" }[t];
+      return `<div class="scanrow" data-i="${i}"><input type="checkbox" checked data-f="on">
+        <input type="text" list="allItems" value="${esc(p.name)}" data-f="name"><span class="tag ${t}">${label}</span>
+        <input type="number" min="0" value="${p.count}" data-f="count"></div>`;
+    }).join("") + `<button id="applyScan" class="pack wide">Add to inventory</button>` : empty("No items found.");
+  }
+  $("#scanResult").addEventListener("change", (e) => {
+    const row = e.target.closest(".scanrow"); if (!row) return;
+    const p = pending[+row.dataset.i], f = e.target.dataset.f;
+    if (f === "on") p.skip = !e.target.checked;
+    if (f === "count") p.count = Math.max(0, parseInt(e.target.value, 10) || 0);
+    if (f === "name") { p.name = canonicalItem(e.target.value) || p.name; renderPending(); }
+  });
+  $("#scanResult").addEventListener("click", (e) => {
+    if (e.target.id !== "applyScan") return;
+    const container = $("#scanContainer").value, mode = $("#scanMode").value;
+    const items = {};
+    pending.filter((p) => !p.skip && p.count > 0).forEach((p) => (items[p.name] = (items[p.name] || 0) + p.count));
+    change(() => {
+      if (mode === "replace" && state.scans[container]) Object.entries(state.scans[container]).forEach(([n, q]) => adjust(n, -q));
+      Object.entries(items).forEach(([n, q]) => adjust(n, q));
+      pending.forEach((p) => { if (p.unit_value != null && state.prices[p.name] == null) state.prices[p.name] = p.unit_value; });
+      if (mode === "replace") state.scans[container] = items;
+      else { const prev = state.scans[container] || {}; Object.entries(items).forEach(([n, q]) => (prev[n] = (prev[n] || 0) + q)); state.scans[container] = prev; }
+    });
+    pending = []; $("#scanResult").innerHTML = ""; $("#scanPreview").innerHTML = ""; scanImages = []; $("#scanFiles").value = ""; $("#scanBtn").disabled = true;
+    scanMsg(`${container} added to inventory.` + (state.sel.length ? "" : " Pick target recipes from Closest sets."));
+    showTab("status");
+  });
+
   render();
+  window.RR_TEST = { showScanResult };
   window.RR = { runCommand, analyze, get state() { return state; } }; // for testing
 })();
