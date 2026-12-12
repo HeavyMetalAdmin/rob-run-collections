@@ -128,7 +128,7 @@
       : empty(a.selected.length ? "Active sets have everything they need." : "No active recipes. Pick some in the Recipes tab.");
 
     $("#savedList").innerHTML = a.saved.length ? a.saved.map(([n, q, sets]) => itemRow(n, q, sets.join(", "), "collection")).join("") : empty("Nothing extra.");
-    $("#sellList").innerHTML = (a.sell.length ? a.sell.map(([n, q]) => itemRow(n, q, "Not in any collection, can be sold", "junk")).join("") : empty("Nothing to sell."))
+    $("#sellList").innerHTML = (a.sell.length ? a.sell.map(([n, q]) => itemRow(n, q, "Not in any collection, sell", "junk")).join("") : empty("Nothing to sell."))
       + (a.prot.length ? `<div class="note">Keep (protected): ${a.prot.map(([n, q]) => esc(n) + " x" + q).join(", ")}</div>` : "");
     $("#closestList").innerHTML = a.closest.length ? a.closest.map((x) =>
       `<div class="item"><span class="name">${esc(x.r.name)}<span class="sub">${x.got}/${x.need} pieces, ${money(x.r.value)}</span></span>${state.sel.includes(x.r.name) ? '<span class="tag collection">active</span>' : `<button data-select="${esc(x.r.name)}">Select</button>`}</div>`).join("") : empty("Add items to see progress.");
@@ -142,7 +142,7 @@
   function tagFor(n) { return isProtected(n) ? "protected" : recipeItems.has(n) ? "collection" : "junk"; }
   function itemRow(n, q, sub, tag) {
     tag = tag || tagFor(n);
-    const label = { protected: "keep", collection: "collection", junk: "can sell" }[tag];
+    const label = { protected: "keep", collection: "collection", junk: "sell" }[tag];
     const p = priceOf(n);
     const priceBtn = `<button class="price" data-price="${esc(n)}">${p != null ? money(p) + " ea" + (q > 1 ? " · " + money(p * q) : "") : "set value"}</button>`;
     return `<div class="item"><span class="name">${esc(n)} <span class="tag ${tag}">${label}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ""}${priceBtn}</span>
@@ -154,9 +154,9 @@
     const rows = Object.entries(state.inv).filter(([n]) => !f || norm(n).includes(f)).sort((x, y) => x[0].localeCompare(y[0]));
     const row = ([n, q]) => {
       const sets = D.recipes.filter((r) => r.items.some(([x]) => x === n)).map((r) => r.name);
-      return itemRow(n, q, sets.length ? sets.join(", ") : isProtected(n) ? "Protected, never sell" : "Not in any collection, can be sold");
+      return itemRow(n, q, sets.length ? sets.join(", ") : isProtected(n) ? "Protected, never sell" : "Not in any collection, sell");
     };
-    const groups = [["Collection items", rows.filter(([n]) => tagFor(n) === "collection")], ["Can be sold", rows.filter(([n]) => tagFor(n) === "junk")], ["Protected", rows.filter(([n]) => tagFor(n) === "protected")]];
+    const groups = [["Collection items", rows.filter(([n]) => tagFor(n) === "collection")], ["Sell list", rows.filter(([n]) => tagFor(n) === "junk")], ["Protected", rows.filter(([n]) => tagFor(n) === "protected")]];
     $("#invList").innerHTML = rows.length ? groups.filter(([, r]) => r.length).map(([t, r]) => {
       const v = r.reduce((s, [n, q]) => s + (priceOf(n) || 0) * q, 0);
       return `<h2>${t} (${r.reduce((s, [, q]) => s + q, 0)})${v ? " · " + money(v) : ""}</h2>` + r.map(row).join("");
@@ -336,9 +336,9 @@ Slot background color shows rarity: green is a standard item, purple is rare, ye
 
 Scan row by row, top to bottom, left to right. For every slot, return:
 - looks_like: a short plain description of the icon (for example "red phone", "bag of green crystals", "vodka bottle").
-- name: your best match from the list below. Match by what the item is: a car stereo is "Cheap Car Stereo", a bag of mixed gadgets is "Electronics", a pile of gun parts is "Weapon Parts", ammo cartridges are "Ammo", a pill bottle is "Pills", a plain key is "Room Key" or "Safe Key". If nothing on the list fits, give a short generic name for the item.
+- name: your best match from the list below. Match by what the item is: a car stereo is "Cheap Car Stereo", a bag of mixed gadgets is "Electronics", a pile of gun parts is "Weapon Parts", ammo cartridges are "Ammo", a pill bottle is "Pills", a plain key is "Room Key" or "Safe Key". Only use a name from the list when the icon clearly is that item. If nothing on the list clearly fits, give a short generic name for the item (it will go on the player's sell list).
 - count: the stack count.
-- confident: true only if you are sure of the name, false if it is a guess between similar items.
+- confident: true if you are sure of the name, false if it is a guess between similar list items.
 - unit_value: a per-unit sell value only if one is printed on screen, otherwise null. Never guess a value.
 List each slot separately, even if two slots hold the same item.
 
@@ -391,15 +391,19 @@ Use notes for anything unclear, such as a slot you could not read.`;
       if (it.confident === false && !(state.aliases || {})[guess]) cur.confident = false;
       merged.set(n, cur);
     });
-    pending = [...merged.values()].sort((a, b) => a.confident - b.confident);
+    const order = { collection: 0, junk: 1, protected: 2 };
+    pending = [...merged.values()].sort((a, b) => order[tagFor(a.name)] - order[tagFor(b.name)] || a.confident - b.confident);
     const unsure = pending.filter((p) => !p.confident).length;
     scanMsg(`Found ${pending.length} item type(s)${unsure ? `, ${unsure} marked "check" are guesses` : ""}. Fix any wrong names, then add. Corrections are remembered for next time.` + (parsed.notes ? " Note: " + parsed.notes : ""));
     renderPending();
   }
   function renderPending() {
+    let lastGroup = null;
     $("#scanResult").innerHTML = pending.length ? pending.map((p, i) => {
-      const t = tagFor(p.name), label = { protected: "keep", collection: "collection", junk: "can sell" }[t];
-      return `<div class="scanrow ${p.confident ? "" : "unsure"}" data-i="${i}"><input type="checkbox" ${p.skip ? "" : "checked"} data-f="on">
+      const t = tagFor(p.name), label = { protected: "keep", collection: "collection", junk: "sell" }[t];
+      const head = t !== lastGroup ? `<h2>${{ collection: "Collection items", junk: "Sell list", protected: "Keep (protected)" }[t]}</h2>` : "";
+      lastGroup = t;
+      return head + `<div class="scanrow ${p.confident ? "" : "unsure"}" data-i="${i}"><input type="checkbox" ${p.skip ? "" : "checked"} data-f="on">
         <input type="text" list="allItems" value="${esc(p.name)}" data-f="name"><span class="tag ${t}">${label}</span>
         <input type="number" min="0" value="${p.count}" data-f="count">
         <span class="looks">${p.confident ? "" : '<b>check</b> '}${esc(p.looks.join(", "))}</span></div>`;
