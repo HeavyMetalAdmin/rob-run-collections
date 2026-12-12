@@ -134,3 +134,6 @@ img.ico { width: 40px; height: 40px; object-fit: contain; border-radius: 6px; ba
 .dbsets { font-size: 11px; color: #9aa; }
 .dbcard .have { font-size: 12px; color: #8fd694; }
 .tile .sold { border-color: #e0b020; color: #e0b020; }
+.caprow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.caprow .sub { font-size: 12px; color: #9aa; }
+button.ap-scan { background: transparent; }

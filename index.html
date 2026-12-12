@@ -61,10 +61,16 @@
         <option value="add">Separate container, add to totals</option>
       </select>
     </div>
+    <div class="caprow">
+      <button id="capInv" class="pack">Capture game window</button>
+      <button class="ghost capstop" hidden>Stop sharing</button>
+      <span class="sub" data-capstate></span>
+    </div>
     <label class="upload">
       <input id="scanFiles" type="file" accept="image/*" multiple>
       <span>Add screenshots</span>
     </label>
+    <p class="note">Capture uses your browser's own screen sharing: you pick the ROB RUN window once, then each press copies one picture of it. It doesn't touch the game, so Easy Anti-Cheat has nothing to see. Run the game in borderless windowed mode, open the storage you want, then press Capture.</p>
     <div id="scanPreview" class="thumbs"></div>
     <button id="scanBtn" class="pack wide" disabled>Scan screenshots</button>
     <div id="scanMsg" class="msg"></div>
@@ -171,5 +177,6 @@
 <script src="scan.js"></script>
   <script src="panelrefs.js"></script>
   <script src="panel.js"></script>
+  <script src="capture.js"></script>
 </body>
 </html>

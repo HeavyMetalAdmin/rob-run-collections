@@ -425,6 +425,10 @@
     e.target.value = "";
     resetScan();
   });
+  function addCanvas(canvas) {
+    shots.push({ canvas, thumb: canvas.toDataURL("image/jpeg", 0.6) });
+    resetScan();
+  }
   function resetScan() {
     pending = [];
     $("#scanPreview").innerHTML = shots.map((s, i) => `<div class="thumb"><img src="${s.thumb}" alt=""><button class="del" data-del="${i}" title="Remove this screenshot">✕</button></div>`).join("");
@@ -575,5 +579,5 @@
   });
 
   // exposed for building the starter library and for tests
-  window.RR_SCAN = { detectGrids, bestCombs, profile, loadFile, pixels, detectGrid, findTiles, fingerprint, digitGlyphs, readCount, match, get pending() { return pending; }, get shots() { return shots; }, scanAll };
+  window.RR_SCAN = { addCanvas, detectGrids, bestCombs, profile, loadFile, pixels, detectGrid, findTiles, fingerprint, digitGlyphs, readCount, match, get pending() { return pending; }, get shots() { return shots; }, scanAll };
 })();

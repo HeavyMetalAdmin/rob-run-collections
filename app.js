@@ -130,7 +130,7 @@
   function renderActive() {
     const act = {};
     Object.entries(state.active || {}).forEach(([k, n]) => { if (n && state.sel.includes(n)) act[k] = n; });
-    $("#activePanel").innerHTML = `<div class="active-panel"><div class="ap-head"><b>Active collections in game</b><span id="apTimer"></span><button id="apRefreshed" class="ghost">Just refreshed</button><label class="ap-scan">Scan panel screenshot<input id="apFile" type="file" accept="image/*" hidden></label></div>
+    $("#activePanel").innerHTML = `<div class="active-panel"><div class="ap-head"><b>Active collections in game</b><span id="apTimer"></span><button id="apRefreshed" class="ghost">Just refreshed</button><button id="apCapture" class="ap-scan">Capture from game</button><label class="ap-scan">Scan panel screenshot<input id="apFile" type="file" accept="image/*" hidden></label></div>
       <div class="ap-slots">${SLOTS.map(([k, label, tier]) => `<label class="ap-slot ${tier}"><small>${label}</small><select data-slot="${k}"><option value="">None</option>${D.recipes.filter((r) => r.tier === tier).map((r) => `<option ${act[k] === r.name ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`).join("")}</div>
       <div class="note">The game picks these at random for each tier and swaps them every 10 minutes. Pick what the game shows, or scan (or paste with Ctrl+V) a screenshot of the in-game collections panel. The lists below follow it.</div><div id="apMsg" class="note"></div></div>`;
     tickTimer();
@@ -158,11 +158,11 @@
       state.activeAt = Date.now();
     });
   }
-  async function scanPanel(file) {
+  async function scanPanel(file, fromCanvas) {
     try {
-      const canvas = await window.RR_SCAN.loadFile(file);
+      const canvas = fromCanvas || (await window.RR_SCAN.loadFile(file));
       const found = window.RR_PANEL.readPanel(canvas);
-      if (!found.length) { $("#apMsg").textContent = "Couldn't find the collections panel in that picture. Crop to the BASIC / UNCOMMON panel and try again."; return; }
+      if (!found.length) { $("#apMsg").textContent = "Couldn't find the collections panel in that picture. Open the collections panel in game (or crop the screenshot to it) and try again."; return; }
       const picks = {};
       found.forEach((f) => (picks[f.slot] = f.recipe));
       setActiveMany(picks);
@@ -289,6 +289,7 @@
     $("#closestList").innerHTML = a.closest.length ? a.closest.map((x) =>
       `<div class="item"><span class="name">${esc(x.r.name)}<span class="sub">${x.got}/${x.need} pieces, ${money(x.r.value)}</span></span>${state.sel.includes(x.r.name) ? '<span class="tag collection">active</span>' : `<button data-select="${esc(x.r.name)}">Select</button>`}</div>`).join("") : empty("Add items to see progress.");
 
+    if (window.RR_CAPTURE) window.RR_CAPTURE.update();
     renderActive(); renderWipe(); renderItems(); renderInventory(); renderRecipes(); renderLoot(); renderMarked();
     $("#allItems").innerHTML = knownNames.map((n) => `<option value="${esc(n)}">`).join("");
   }
@@ -465,6 +466,20 @@
     if (it) { e.preventDefault(); scanPanel(it.getAsFile()); }
   });
   document.addEventListener("click", (e) => { if (e.target.id === "apRefreshed") { state.activeAt = Date.now(); save(); tickTimer(); msg("Timer reset to 10 minutes. Update the sets if they changed."); } });
+  async function capture(kind) {
+    try {
+      const c = await window.RR_CAPTURE.grab();
+      if (kind === "panel") scanPanel(null, c);
+      else { window.RR_SCAN.addCanvas(c); msg("Captured. Capture more storage views or press Scan screenshots."); }
+    } catch (e) {
+      msg(e && e.name === "NotAllowedError" ? "Screen sharing was cancelled." : "Capture didn't work: " + ((e && e.message) || e), true);
+    }
+  }
+  document.addEventListener("click", (e) => {
+    if (e.target.id === "apCapture") capture("panel");
+    else if (e.target.id === "capInv") capture("inv");
+    else if (e.target.classList && e.target.classList.contains("capstop")) window.RR_CAPTURE.stop();
+  });
   $("#wipeAdd").addEventListener("click", () => {
     const v = parseInt(($("#wipeAmt").value || "").replace(/[^\d]/g, ""), 10);
     if (!v) return msg("Type an amount first.", true);

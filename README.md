@@ -47,3 +47,7 @@ Pictures come from itemdb.js (taken from the collections table) or from your own
 
 The Wipe cash tab keeps a running total of all cash that passes through your hands this wipe, against the $20,000,000 goal that maxes the jail sentence at 40 years. The bar also shows on the Status page.
 Packing a set logs its crate value, "Sold" on a Sell list tile logs the sale, and you can add cash found by hand or with `cash 25000` in the command box. "New wipe" moves the total to Past wipes and starts from $0.
+
+## Capture from the game
+
+"Capture game window" (Scan tab) and "Capture from game" (active collections box) use the browser's own screen-share picker. You pick the ROB RUN window once; each press copies a single frame, which is then scanned like an uploaded screenshot. Nothing runs continuously, and the app never reads game memory, injects anything or sends keys or clicks, so there is nothing for Easy Anti-Cheat to detect. Works from the index.html file in Chrome or Edge; use borderless windowed mode.
