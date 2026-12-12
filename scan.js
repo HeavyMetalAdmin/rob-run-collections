@@ -107,6 +107,20 @@
     const fine = bestComb(px, pick.P - 1, pick.P + 1);
     return (fine.s >= pick.s ? fine : pick).P;
   }
+  // A clear change of color across the expected edge, along most of its length.
+  function stepAt(P, axis, pos, from, to) {
+    const { W } = P;
+    const at = (u, v) => (axis === "x" ? v * W + u : u * W + v);
+    const max = axis === "x" ? P.W : P.H;
+    from = Math.round(from); to = Math.round(to);
+    for (let q = Math.round(pos) - 3; q <= Math.round(pos) + 3; q++) {
+      if (q < 3 || q > max - 4) continue;
+      const d = [];
+      for (let v = from; v < to; v += 2) d.push(cdiff(P, at(q - 2, v), at(q + 2, v)));
+      if (median(d) > 8) return true;
+    }
+    return false;
+  }
   // Grid lines found in a profile, as chains of lines one slot apart. Each long chain is one panel.
   function chains(prof, S, minLen) {
     const peaks = [], win = Math.max(2, Math.round(S * 0.12));
@@ -145,10 +159,10 @@
       if (taken.some(([a, b]) => Math.min(hi, b) - Math.max(lo, a) > (hi - lo) * 0.3)) continue;
       taken.push([lo, hi]);
       let xa = cx[0], xb = cx[cx.length - 1];
-      // a grid cut off by the picture edge has no line there: extend it to the edge
-      if (Math.abs(xa - S) < S * 0.12) xa -= S;
-      if (Math.abs(P.W - (xb + S)) < S * 0.12) xb += S;
-      xa = Math.max(0, xa); xb = Math.min(P.W - 1, xb);
+      // The outer edge of a panel is often a step (slots against the panel background), not a line,
+      // and a grid cut off by the picture edge has nothing there: extend over both.
+      while (xa - S > -S * 0.12 && (stepAt(P, "x", xa - S, 0, P.H) || xa - S < S * 0.12)) xa = Math.max(0, xa - S);
+      while (xb + S < P.W + S * 0.12 && (stepAt(P, "x", xb + S, 0, P.H) || P.W - (xb + S) < S * 0.12)) xb = Math.min(P.W - 1, xb + S);
       const cols = Math.round((xb - xa) / S);
       // rows: grid lines measured only inside this panel's columns
       const pyLocal = new Float32Array(P.H);
@@ -157,8 +171,8 @@
       if (!cys.length) continue;
       const cy = cys.reduce((a, b) => (b.length > a.length ? b : a));
       let ya = cy[0], yb = cy[cy.length - 1];
-      if (Math.abs(ya - S) < S * 0.12) ya = Math.max(0, ya - S);
-      if (Math.abs(P.H - (yb + S)) < S * 0.12) yb = Math.min(P.H - 1, yb + S);
+      while (ya - S > -S * 0.12 && (stepAt(P, "y", ya - S, xa, xb) || ya - S < S * 0.12)) ya = Math.max(0, ya - S);
+      while (yb + S < P.H + S * 0.12 && (stepAt(P, "y", yb + S, xa, xb) || P.H - (yb + S) < S * 0.12)) yb = Math.min(P.H - 1, yb + S);
       const rows = Math.round((yb - ya) / S);
       if (cols < 2 || rows < 2) continue;
       grids.push({ x0: xa, y0: ya, Px: (xb - xa) / cols, Py: (yb - ya) / rows, P: S, cols, rows });
@@ -213,10 +227,17 @@
     for (let i = 0; i < g.cols * g.rows; i++) parent[i] = i;
     const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
     const union = (a, b) => (parent[find(a)] = find(b));
+    // crossed-out (locked) slots never join an item
+    const locked = [];
     for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) {
       const b = cellBox(g, c, r);
-      if (c + 1 < g.cols && !gapAt(P, "x", b.x2, b.y1 + g.Py * 0.15, b.y2 - g.Py * 0.15)) union(id(c, r), id(c + 1, r));
-      if (r + 1 < g.rows && !gapAt(P, "y", b.y2, b.x1 + g.Px * 0.15, b.x2 - g.Px * 0.15)) union(id(c, r), id(c, r + 1));
+      locked[id(c, r)] = lockedSlot(P, { x1: b.x1 + 2, y1: b.y1 + 2, x2: b.x2 - 2, y2: b.y2 - 2 });
+    }
+    for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) {
+      const b = cellBox(g, c, r);
+      if (locked[id(c, r)]) continue;
+      if (c + 1 < g.cols && !locked[id(c + 1, r)] && !gapAt(P, "x", b.x2, b.y1 + g.Py * 0.15, b.y2 - g.Py * 0.15)) union(id(c, r), id(c + 1, r));
+      if (r + 1 < g.rows && !locked[id(c, r + 1)] && !gapAt(P, "y", b.y2, b.x1 + g.Px * 0.15, b.x2 - g.Px * 0.15)) union(id(c, r), id(c, r + 1));
     }
     const groups = new Map();
     for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) {
@@ -234,7 +255,7 @@
         const box = { x1: g.x0 + p.c1 * g.Px + 2, y1: g.y0 + p.r1 * g.Py + 2, x2: g.x0 + (p.c2 + 1) * g.Px - 2, y2: g.y0 + (p.r2 + 1) * g.Py - 2 };
         const e = edgeEnergy(P, box);
         if (e < 3.2) return; // empty or blurred slot
-        if (p.c1 === p.c2 && p.r1 === p.r2 && lockedSlot(P, box)) return; // crossed-out (locked) slot
+        if (p.c1 === p.c2 && p.r1 === p.r2 && locked[id(p.c1, p.r1)]) return; // crossed-out (locked) slot
         tiles.push({ ...p, w: p.c2 - p.c1 + 1, h: p.r2 - p.r1 + 1, box, energy: e });
       });
     }
@@ -318,29 +339,35 @@
     const { W, d } = P, U = pitch || (box.x2 - box.x1);
     const rx1 = Math.round(box.x2 - 0.6 * U), rx2 = Math.round(box.x2 - 1), ry1 = Math.round(box.y2 - 0.34 * U), ry2 = Math.round(box.y2 - 1);
     const white = (x, y) => { const p = (y * W + x) * 4; const mx = Math.max(d[p], d[p + 1], d[p + 2]), mn = Math.min(d[p], d[p + 1], d[p + 2]); return mn > 175 && mx - mn < 40; };
-    // lowest band of rows that has white pixels = the digit line
-    const rowHas = [];
-    for (let y = ry1; y <= ry2; y++) { let k = 0; for (let x = rx1; x <= rx2; x++) if (white(x, y)) k++; rowHas.push(k); }
-    let yb = -1, ya = -1;
-    for (let j = rowHas.length - 1; j >= 0; j--) { if (rowHas[j] > 0 && yb < 0) yb = j; if (yb >= 0 && rowHas[j] === 0) { ya = j + 1; break; } }
-    if (yb < 0) return [];
-    if (ya < 0) ya = 0;
-    const bot = ry1 + yb, top = Math.max(ry1 + ya, Math.round(bot - 0.16 * U)), h = bot - top + 1; // digits are ~0.15 of a slot tall
-    if (h < 0.08 * U || h > 0.26 * U) return [];
-    const colHas = [];
-    for (let x = rx1; x <= rx2; x++) { let k = 0; for (let y = top; y <= bot; y++) if (white(x, y)) k++; colHas.push(k); }
-    const runs = []; let st = -1;
-    colHas.forEach((k, i) => { if (k > 0 && st < 0) st = i; if ((k === 0 || i === colHas.length - 1) && st >= 0) { runs.push([st, k === 0 ? i - 1 : i]); st = -1; } });
-    // keep the right-most cluster of runs (the number), dropping icon bits further left
-    const keep = [];
-    for (let k = runs.length - 1; k >= 0; k--) {
-      if (keep.length && runs[k + 1][0] - runs[k][1] > 0.09 * U) break;
-      keep.unshift(runs[k]);
+    // white blobs (4-connected); the count is the row of digit-sized blobs sitting lowest, at the right
+    const RW = rx2 - rx1 + 1, RH = ry2 - ry1 + 1, lab = new Int32Array(RW * RH).fill(-1), comps = [];
+    for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) {
+      if (lab[y * RW + x] !== -1 || !white(rx1 + x, ry1 + y)) continue;
+      const c = { x1: x, x2: x, y1: y, y2: y, n: 0 }, st = [y * RW + x]; lab[y * RW + x] = comps.length;
+      while (st.length) {
+        const k = st.pop(), kx = k % RW, ky = (k - kx) / RW; c.n++;
+        c.x1 = Math.min(c.x1, kx); c.x2 = Math.max(c.x2, kx); c.y1 = Math.min(c.y1, ky); c.y2 = Math.max(c.y2, ky);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = kx + dx, ny = ky + dy;
+          if (nx < 0 || ny < 0 || nx >= RW || ny >= RH) continue;
+          const nk = ny * RW + nx;
+          if (lab[nk] === -1 && white(rx1 + nx, ry1 + ny)) { lab[nk] = comps.length; st.push(nk); }
+        }
+      }
+      comps.push(c);
     }
-    // touching digits form one wide run: split it into digit-wide pieces
+    const digitLike = comps.filter((c) => { const h = c.y2 - c.y1 + 1; return h >= 0.1 * U && h <= 0.2 * U && c.n >= 5; });
+    if (!digitLike.length) return [];
+    const bottom = Math.max(...digitLike.map((c) => c.y2));
+    let row = digitLike.filter((c) => bottom - c.y2 <= Math.max(2, 0.03 * U)).sort((a, b) => a.x1 - b.x1);
+    // keep the right-most run of blobs that sit close together
+    const keepC = [];
+    for (let k = row.length - 1; k >= 0; k--) { if (keepC.length && keepC[0].x1 - row[k].x2 > 0.09 * U) break; keepC.unshift(row[k]); }
+    const top = ry1 + Math.min(...keepC.map((c) => c.y1)), bot = ry1 + bottom, h = bot - top + 1;
+    // touching digits form one wide blob: split it into digit-wide pieces
     const pieces = [];
-    keep.forEach(([a, b]) => {
-      const w = b - a + 1, k = w > h * 0.85 ? Math.max(2, Math.round(w / (h * 0.62))) : 1;
+    keepC.forEach((c) => {
+      const a = c.x1, b2 = c.x2, w = b2 - a + 1, k = w > h * 0.85 ? Math.max(2, Math.round(w / (h * 0.62))) : 1;
       for (let i = 0; i < k; i++) pieces.push([Math.round(a + (i * w) / k), Math.round(a + ((i + 1) * w) / k) - 1]);
     });
     const glyphs = [];
@@ -381,6 +408,7 @@
       if (best.s > 0.2 || best.synth || runner - best.s < 0.04) sure = false; // 7 and 9 start as stand-ins until you confirm one
       str += best.dg;
     }
+    if (gl.length > 4) return { count: 1, sure: false, glyphs: [] }; // a price tag (like $4.968), not a stack count
     const n = parseInt(str.replace(/\?/g, ""), 10);
     return { count: isNaN(n) ? 1 : n, sure: sure && !str.includes("?"), glyphs: gl };
   }
