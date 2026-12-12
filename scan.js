@@ -98,25 +98,84 @@
     }
     return out;
   }
-  function detectGrid(P) {
-    const px = profile(P, "x"), py = profile(P, "y");
+  function slotSize(P, px, py) {
     const short = Math.min(P.W, P.H);
     // slots are square, so the same size has to fit across and down; grids are 4 to 20 slots across
     const cx = bestCombs(px, Math.max(24, short / 20), short / 3.5), cy = bestCombs(py, Math.max(24, short / 20), short / 3.5);
     let pick = cx[0], ps = -Infinity;
     cx.forEach((c, i) => { const sc = c.s + (cy[i] ? cy[i].s : 0); if (sc > ps) { ps = sc; pick = c; } });
-    // refine around it
     const fine = bestComb(px, pick.P - 1, pick.P + 1);
-    const bx = fine.s >= pick.s ? fine : pick;
-    const by = bestComb(py, 0, 0, bx.P); // slots are square
+    return (fine.s >= pick.s ? fine : pick).P;
+  }
+  // Grid lines found in a profile, as chains of lines one slot apart. Each long chain is one panel.
+  function chains(prof, S, minLen) {
+    const peaks = [], win = Math.max(2, Math.round(S * 0.12));
+    for (let i = 1; i < prof.length - 1; i++) {
+      if (prof[i] < 6) continue;
+      let top = true;
+      for (let k = Math.max(0, i - win); k <= Math.min(prof.length - 1, i + win); k++) if (prof[k] > prof[i] || (prof[k] === prof[i] && k < i)) { top = false; break; }
+      if (top) peaks.push(i);
+    }
+    const tol = Math.max(3, S * 0.04), out = [];
+    const used = new Set();
+    for (const start of peaks) {
+      if (used.has(start)) continue;
+      const ch = [start];
+      let last = start, miss = 0;
+      while (miss <= 1) {
+        const want = last + S * (miss + 1);
+        const hit = peaks.find((q) => Math.abs(q - want) <= tol * (miss + 1));
+        if (hit === undefined) { miss++; continue; }
+        ch.push(hit); last = hit; miss = 0;
+      }
+      ch.forEach((q) => used.add(q));
+      if (ch.length >= minLen) out.push(ch);
+    }
+    return out;
+  }
+  // Finds every grid in the picture (for example Small Storage and Bag side by side).
+  function detectGrids(P) {
+    const px = profile(P, "x"), py = profile(P, "y");
+    const S = slotSize(P, px, py);
+    const grids = [];
+    // longest chains first; a chain inside a panel already taken is noise (item edges), skip it
+    const taken = [];
+    for (const cx of chains(px, S, 3).sort((a, b) => b.length - a.length)) {
+      const lo = cx[0], hi = cx[cx.length - 1];
+      if (taken.some(([a, b]) => Math.min(hi, b) - Math.max(lo, a) > (hi - lo) * 0.3)) continue;
+      taken.push([lo, hi]);
+      let xa = cx[0], xb = cx[cx.length - 1];
+      // a grid cut off by the picture edge has no line there: extend it to the edge
+      if (Math.abs(xa - S) < S * 0.12) xa -= S;
+      if (Math.abs(P.W - (xb + S)) < S * 0.12) xb += S;
+      xa = Math.max(0, xa); xb = Math.min(P.W - 1, xb);
+      const cols = Math.round((xb - xa) / S);
+      // rows: grid lines measured only inside this panel's columns
+      const pyLocal = new Float32Array(P.H);
+      for (let y = 0; y < P.H; y++) pyLocal[y] = lineScoreY(P, y, Math.round(xa + 4), Math.round(xb - 4));
+      const cys = chains(pyLocal, S, 3);
+      if (!cys.length) continue;
+      const cy = cys.reduce((a, b) => (b.length > a.length ? b : a));
+      let ya = cy[0], yb = cy[cy.length - 1];
+      if (Math.abs(ya - S) < S * 0.12) ya = Math.max(0, ya - S);
+      if (Math.abs(P.H - (yb + S)) < S * 0.12) yb = Math.min(P.H - 1, yb + S);
+      const rows = Math.round((yb - ya) / S);
+      if (cols < 2 || rows < 2) continue;
+      grids.push({ x0: xa, y0: ya, Px: (xb - xa) / cols, Py: (yb - ya) / rows, P: S, cols, rows });
+    }
+    grids.sort((a, b) => a.x0 - b.x0);
+    // a lone grid whose outer border was not a clear line: fall back to the whole-picture fit
+    if (!grids.length) grids.push(detectGrid(P, px, py, S));
+    return grids;
+  }
+  function detectGrid(P, px, py, S) {
+    const bx = bestComb(px, 0, 0, S), by = bestComb(py, 0, 0, S);
     let x0 = bx.o, y0 = by.o;
-    const slack = bx.P * 0.08;
-    while (x0 - bx.P >= -slack) x0 -= bx.P;
-    while (y0 - bx.P >= -slack) y0 -= bx.P;
+    const slack = S * 0.08;
+    while (x0 - S >= -slack) x0 -= S;
+    while (y0 - S >= -slack) y0 -= S;
     x0 = Math.max(0, x0); y0 = Math.max(0, y0);
-    const cols = Math.floor((P.W - x0 + slack) / bx.P);
-    const rows = Math.floor((P.H - y0 + slack) / bx.P);
-    return { x0, y0, P: bx.P, cols, rows };
+    return { x0, y0, P: S, Px: S, Py: S, cols: Math.floor((P.W - x0 + slack) / S), rows: Math.floor((P.H - y0 + slack) / S) };
   }
 
   // ---------- tiles ----------
@@ -141,7 +200,7 @@
     }
     return false;
   }
-  function cellBox(g, c, r) { return { x1: g.x0 + c * g.P, y1: g.y0 + r * g.P, x2: g.x0 + (c + 1) * g.P, y2: g.y0 + (r + 1) * g.P }; }
+  function cellBox(g, c, r) { return { x1: g.x0 + c * g.Px, y1: g.y0 + r * g.Py, x2: g.x0 + (c + 1) * g.Px, y2: g.y0 + (r + 1) * g.Py }; }
   function edgeEnergy(P, b) {
     const { W, L } = P; let s = 0, n = 0;
     const m = (b.x2 - b.x1) * 0.15, k = Math.max(1, Math.round(Math.min(b.x2 - b.x1, b.y2 - b.y1) / 50)); // same measure at any screenshot size
@@ -156,8 +215,8 @@
     const union = (a, b) => (parent[find(a)] = find(b));
     for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) {
       const b = cellBox(g, c, r);
-      if (c + 1 < g.cols && !gapAt(P, "x", b.x2, b.y1 + g.P * 0.15, b.y2 - g.P * 0.15)) union(id(c, r), id(c + 1, r));
-      if (r + 1 < g.rows && !gapAt(P, "y", b.y2, b.x1 + g.P * 0.15, b.x2 - g.P * 0.15)) union(id(c, r), id(c, r + 1));
+      if (c + 1 < g.cols && !gapAt(P, "x", b.x2, b.y1 + g.Py * 0.15, b.y2 - g.Py * 0.15)) union(id(c, r), id(c + 1, r));
+      if (r + 1 < g.rows && !gapAt(P, "y", b.y2, b.x1 + g.Px * 0.15, b.x2 - g.Px * 0.15)) union(id(c, r), id(c, r + 1));
     }
     const groups = new Map();
     for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) {
@@ -172,14 +231,35 @@
       // A merge that is not a filled rectangle, or a big blob, is a run of empty cells: split back to single cells.
       const parts = (t.n !== w * h || w * h > 4) ? cellsOf(t) : [t];
       parts.forEach((p) => {
-        const box = { x1: g.x0 + p.c1 * g.P + 2, y1: g.y0 + p.r1 * g.P + 2, x2: g.x0 + (p.c2 + 1) * g.P - 2, y2: g.y0 + (p.r2 + 1) * g.P - 2 };
+        const box = { x1: g.x0 + p.c1 * g.Px + 2, y1: g.y0 + p.r1 * g.Py + 2, x2: g.x0 + (p.c2 + 1) * g.Px - 2, y2: g.y0 + (p.r2 + 1) * g.Py - 2 };
         const e = edgeEnergy(P, box);
         if (e < 3.2) return; // empty or blurred slot
+        if (p.c1 === p.c2 && p.r1 === p.r2 && lockedSlot(P, box)) return; // crossed-out (locked) slot
         tiles.push({ ...p, w: p.c2 - p.c1 + 1, h: p.r2 - p.r1 + 1, box, energy: e });
       });
     }
     tiles.sort((a, b) => a.r1 - b.r1 || a.c1 - b.c1);
     return tiles.filter((t, i) => !i || t.c1 !== tiles[i - 1].c1 || t.r1 !== tiles[i - 1].r1);
+  }
+  // A locked slot shows a big light X on a dark background: both diagonals are lighter than the pixels beside them.
+  function lockedSlot(P, b) {
+    const { W, L } = P, w = b.x2 - b.x1, h = b.y2 - b.y1, off = Math.max(3, w * 0.09);
+    const lum = (x, y) => L[Math.round(y) * W + Math.round(x)];
+    // share of points along a diagonal that are clearly lighter than both points beside them
+    const diag = (flip) => {
+      let hit = 0, n = 0;
+      for (let t = 0.3; t <= 0.7; t += 0.02) {
+        const x = b.x1 + t * w, y = flip ? b.y2 - t * h : b.y1 + t * h;
+        const on = Math.max(lum(x - 1, y), lum(x, y), lum(x + 1, y));
+        if (on - lum(x + off, y) > 8 && on - lum(x - off, y) > 8) hit++;
+        n++;
+      }
+      return hit / n;
+    };
+    let mean = 0, n = 0;
+    for (let y = b.y1 + h * 0.1; y < b.y2 - h * 0.1; y += 3) for (let x = b.x1 + w * 0.1; x < b.x2 - w * 0.1; x += 3) { mean += lum(x, y); n++; }
+    mean /= n;
+    return diag(false) > 0.7 && diag(true) > 0.7 && mean < 110;
   }
   function cellsOf(t) { const out = []; for (let r = t.r1; r <= t.r2; r++) for (let c = t.c1; c <= t.c2; c++) out.push({ c1: c, r1: r, c2: c, r2: r }); return out; }
 
@@ -335,13 +415,14 @@
     pending = [];
     shots.forEach((s, si) => {
       s.P = pixels(s.canvas);
-      s.grid = detectGrid(s.P);
-      s.tiles = findTiles(s.P, s.grid);
+      s.grids = detectGrids(s.P);
+      s.grid = s.grids[0];
+      s.tiles = [].concat(...s.grids.map((g) => findTiles(s.P, g).map((t) => ({ ...t, g }))));
       s.tiles.forEach((t) => {
         const f = fingerprint(s.P, t.box);
         const shape = t.w + "x" + t.h;
         const m = match(f, shape);
-        const cnt = readCount(s.P, t.box, s.grid.P);
+        const cnt = readCount(s.P, t.box, t.g.P);
         const known = m && m.d < MATCH_MAX;
         pending.push({
           shot: si, box: t.box, shape, f, glyphs: cnt.glyphs,
@@ -466,5 +547,5 @@
   });
 
   // exposed for building the starter library and for tests
-  window.RR_SCAN = { bestCombs, profile, loadFile, pixels, detectGrid, findTiles, fingerprint, digitGlyphs, readCount, match, get pending() { return pending; }, get shots() { return shots; }, scanAll };
+  window.RR_SCAN = { detectGrids, bestCombs, profile, loadFile, pixels, detectGrid, findTiles, fingerprint, digitGlyphs, readCount, match, get pending() { return pending; }, get shots() { return shots; }, scanAll };
 })();
