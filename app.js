@@ -38,8 +38,8 @@
   let state = load();
   let history = [];
   function load() {
-    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.inv && s.sel) return { prices: {}, scans: {}, packed: 0, ...s }; } catch (e) {}
-    return { inv: {}, sel: [], packed: 0, prices: {}, scans: {} };
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.inv && s.sel) return { prices: {}, scans: {}, aliases: {}, looks: {}, packed: 0, ...s }; } catch (e) {}
+    return { inv: {}, sel: [], packed: 0, prices: {}, scans: {}, aliases: {}, looks: {} };
   }
   function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
   function snapshot() { history.push(JSON.stringify(state)); if (history.length > 50) history.shift(); }
@@ -323,18 +323,28 @@
   const SCAN_SCHEMA = {
     type: "object", additionalProperties: false, required: ["items", "notes"],
     properties: {
-      items: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "count", "unit_value"],
-        properties: { name: { type: "string" }, count: { type: "integer" }, unit_value: { anyOf: [{ type: "integer" }, { type: "null" }] } } } },
+      items: { type: "array", items: { type: "object", additionalProperties: false, required: ["looks_like", "name", "count", "confident", "unit_value"],
+        properties: { looks_like: { type: "string" }, name: { type: "string" }, count: { type: "integer" }, confident: { type: "boolean" }, unit_value: { anyOf: [{ type: "integer" }, { type: "null" }] } } } },
       notes: { type: "string" }
     }
   };
   function scanPrompt(container) {
+    const learned = Object.entries(state.looks || {});
     return `These are screenshots of a ${container} inventory grid from the game ROB RUN.
-Scan each grid row by row, top to bottom, left to right, and list every item with its stack count. A slot with no number is a count of 1. If the same item appears in several slots, add the counts into one entry.
-Use the exact name from this list when the item matches one (collection items and protected items):
+The grid shows item icons only, with no item names. The number in a slot's bottom-right corner is its stack count; a slot with no number is 1. Large items take up several grid cells but are still one slot. Blurred or empty cells are empty slots; skip them.
+Slot background color shows rarity: green is a standard item, purple is rare, yellow or gold is unique, dark grey is a plain item such as ammo.
+
+Scan row by row, top to bottom, left to right. For every slot, return:
+- looks_like: a short plain description of the icon (for example "red phone", "bag of green crystals", "vodka bottle").
+- name: your best match from the list below. Match by what the item is: a car stereo is "Cheap Car Stereo", a bag of mixed gadgets is "Electronics", a pile of gun parts is "Weapon Parts", ammo cartridges are "Ammo", a pill bottle is "Pills", a plain key is "Room Key" or "Safe Key". If nothing on the list fits, give a short generic name for the item.
+- count: the stack count.
+- confident: true only if you are sure of the name, false if it is a guess between similar items.
+- unit_value: a per-unit sell value only if one is printed on screen, otherwise null. Never guess a value.
+List each slot separately, even if two slots hold the same item.
+
+Known item names (collection recipe items and protected items):
 ${knownNames.join("; ")}
-Category stacks such as Medications, Electronics, Car Parts, Alcohol, Carabiner Set, Weapon Parts and Costume Jewelry should use those exact names. For anything not on the list, give the name as shown in the game.
-If a sell value or price for one unit is visible on screen, put it in unit_value as a whole number of dollars, otherwise null. Never guess a value.
+${learned.length ? "\nThe player has confirmed these icons before:\n" + learned.map(([n, l]) => `- ${l} = ${n}`).join("\n") + "\n" : ""}
 Use notes for anything unclear, such as a slot you could not read.`;
   }
 
@@ -372,21 +382,27 @@ Use notes for anything unclear, such as a slot you could not read.`;
   function showScanResult(parsed) {
     const merged = new Map();
     (parsed.items || []).forEach((it) => {
-      const n = canonicalItem(it.name); if (!n || !(it.count > 0)) return;
-      const cur = merged.get(n) || { name: n, count: 0, unit_value: null };
+      if (!(it.count > 0)) return;
+      const guess = canonicalItem(it.name); if (!guess) return;
+      const n = (state.aliases || {})[guess] || guess;
+      const cur = merged.get(n) || { name: n, guess, count: 0, unit_value: null, looks: [], confident: true };
       cur.count += it.count; if (it.unit_value != null) cur.unit_value = it.unit_value;
+      if (it.looks_like && !cur.looks.includes(it.looks_like)) cur.looks.push(it.looks_like);
+      if (it.confident === false && !(state.aliases || {})[guess]) cur.confident = false;
       merged.set(n, cur);
     });
-    pending = [...merged.values()];
-    scanMsg(`Found ${pending.length} item type(s). Check the list, fix anything wrong, then add it.` + (parsed.notes ? " Note: " + parsed.notes : ""));
+    pending = [...merged.values()].sort((a, b) => a.confident - b.confident);
+    const unsure = pending.filter((p) => !p.confident).length;
+    scanMsg(`Found ${pending.length} item type(s)${unsure ? `, ${unsure} marked "check" are guesses` : ""}. Fix any wrong names, then add. Corrections are remembered for next time.` + (parsed.notes ? " Note: " + parsed.notes : ""));
     renderPending();
   }
   function renderPending() {
     $("#scanResult").innerHTML = pending.length ? pending.map((p, i) => {
       const t = tagFor(p.name), label = { protected: "keep", collection: "collection", junk: "can sell" }[t];
-      return `<div class="scanrow" data-i="${i}"><input type="checkbox" checked data-f="on">
+      return `<div class="scanrow ${p.confident ? "" : "unsure"}" data-i="${i}"><input type="checkbox" ${p.skip ? "" : "checked"} data-f="on">
         <input type="text" list="allItems" value="${esc(p.name)}" data-f="name"><span class="tag ${t}">${label}</span>
-        <input type="number" min="0" value="${p.count}" data-f="count"></div>`;
+        <input type="number" min="0" value="${p.count}" data-f="count">
+        <span class="looks">${p.confident ? "" : '<b>check</b> '}${esc(p.looks.join(", "))}</span></div>`;
     }).join("") + `<button id="applyScan" class="pack wide">Add to inventory</button>` : empty("No items found.");
   }
   $("#scanResult").addEventListener("change", (e) => {
@@ -394,7 +410,7 @@ Use notes for anything unclear, such as a slot you could not read.`;
     const p = pending[+row.dataset.i], f = e.target.dataset.f;
     if (f === "on") p.skip = !e.target.checked;
     if (f === "count") p.count = Math.max(0, parseInt(e.target.value, 10) || 0);
-    if (f === "name") { p.name = canonicalItem(e.target.value) || p.name; renderPending(); }
+    if (f === "name") { p.name = canonicalItem(e.target.value) || p.name; p.renamed = true; p.confident = true; renderPending(); }
   });
   $("#scanResult").addEventListener("click", (e) => {
     if (e.target.id !== "applyScan") return;
@@ -405,6 +421,12 @@ Use notes for anything unclear, such as a slot you could not read.`;
       if (mode === "replace" && state.scans[container]) Object.entries(state.scans[container]).forEach(([n, q]) => adjust(n, -q));
       Object.entries(items).forEach(([n, q]) => adjust(n, q));
       pending.forEach((p) => { if (p.unit_value != null && state.prices[p.name] == null) state.prices[p.name] = p.unit_value; });
+      // remember corrections: the model's guess maps to the player's name, and what the icon looks like
+      state.aliases = state.aliases || {}; state.looks = state.looks || {};
+      pending.filter((p) => !p.skip).forEach((p) => {
+        if (p.renamed && p.guess !== p.name) state.aliases[p.guess] = p.name;
+        if (p.renamed && p.looks.length) state.looks[p.name] = p.looks[0];
+      });
       if (mode === "replace") state.scans[container] = items;
       else { const prev = state.scans[container] || {}; Object.entries(items).forEach(([n, q]) => (prev[n] = (prev[n] || 0) + q)); state.scans[container] = prev; }
     });

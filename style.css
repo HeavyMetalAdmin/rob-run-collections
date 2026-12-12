@@ -75,3 +75,7 @@ button:disabled { opacity: .45; }
 .scanrow input[type=number] { flex: 0 0 60px; padding: 6px; }
 .scanrow input[type=checkbox] { width: 20px; height: 20px; flex: 0 0 auto; }
 .price { color: var(--dim); font-size: 12px; background: none; border: 1px dashed var(--line); padding: 2px 6px; }
+.scanrow { flex-wrap: wrap; }
+.scanrow .looks { flex-basis: 100%; font-size: 12px; color: var(--dim); padding-left: 26px; }
+.scanrow.unsure { border-color: var(--unique); }
+.scanrow.unsure .looks b { color: var(--unique); }
