@@ -6,14 +6,19 @@ window.RR_DATA = {
   protectedItems: ["Room Key", "Safe Key", "Car Keys", "Pills", "Cash", "Ammo", "Lockpick", "Armor Plate", "Decoder", "Action Camera"],
 
   // Kept for a collection set, though not in a recipe above.
-  extraSetItems: ["Green Energy Can"],
+  extraSetItems: ["Green Energy Can", "Jack Jenkins Whiskey", "Precious Sapphire Gin", "Red Anchor Cognac", "Russkaya Vodka", "Almara Silver Tequila"],
 
   // Hints for the screenshot scanner: what an icon looks like -> item name.
   iconHints: {
     "keys of any kind, including car keys on a keychain": "Car Keys (or Room Key / Safe Key for a single plain key)",
     "black box with a small screen and a cable (looks like a charger)": "Decoder",
     "small camera on a chest-mount harness": "Action Camera",
-    "green energy drink can": "Green Energy Can"
+    "green energy drink can": "Green Energy Can",
+    "square black-label whiskey bottle, \"Jack Jenkins\"": "Jack Jenkins Whiskey",
+    "blue gin bottle with a diamond, \"Precious Sapphire\"": "Precious Sapphire Gin",
+    "twisted red decanter with an anchor emblem": "Red Anchor Cognac",
+    "clear vodka bottle, \"Russkaya Vodka\"": "Russkaya Vodka",
+    "square patterned glass bottle, \"Almara Tequila Silver\"": "Almara Silver Tequila"
   },
 
   recipes: [
