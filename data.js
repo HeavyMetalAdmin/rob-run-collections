@@ -6,7 +6,7 @@ window.RR_DATA = {
   protectedItems: ["Room Key", "Safe Key", "Car Keys", "Pills", "Cash", "Ammo", "Lockpick", "Armor Plate", "Decoder", "Action Camera"],
 
   // Kept for a collection set, though not in a recipe above.
-  extraSetItems: ["Green Energy Can", "Jack Jenkins Whiskey", "Precious Sapphire Gin", "Red Anchor Cognac", "Russkaya Vodka", "Almara Silver Tequila", "Chopin Vodka"],
+  extraSetItems: ["Green Energy Can", "Jack Jenkins Whiskey", "Precious Sapphire Gin", "Red Anchor Cognac", "Russkaya Vodka", "Almara Silver Tequila", "Chopin Vodka", "Blazeburn Whiskey"],
 
   // Hints for the screenshot scanner: what an icon looks like -> item name.
   iconHints: {
@@ -16,6 +16,8 @@ window.RR_DATA = {
     "green energy drink can": "Green Energy Can",
     "small green bottle with a white label": "Gun Grease",
     "tall ribbed silver bottle, \"Chopin\"": "Chopin Vodka",
+    "orange whiskey bottle, \"Blazeburn\" (purple slot)": "Blazeburn Whiskey",
+    "orange box, \"Contex Lights\"": "Burex Condoms",
     "black game console with blue light strips and a controller (purple slot)": "ZTX Console",
     "jar with a gun on the label and a pile of powder": "Basic Gunpowder Kit (not sure)",
     "square black-label whiskey bottle, \"Jack Jenkins\"": "Jack Jenkins Whiskey",
