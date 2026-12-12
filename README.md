@@ -36,4 +36,4 @@ Each recipe card also shows what its items sell for and the gain from packing th
 ## Active collections and where to loot
 
 The game picks one active collection per tier (Basic, Uncommon, Rare, Unique) at random and swaps them every 10 minutes.
-At the top of the Status page, set the sets the game is showing. The app makes those your active recipes, starts a 10-minute timer, and ranks loot spots under "Where to loot next" by how much crate value the missing pieces there are worth. Each spot lists the keys to bring and how many you have.
+At the top of the Status page, pick the sets the game is showing, or click "Scan panel screenshot" (or paste a screenshot with Ctrl+V) to read them from the in-game collections panel. panel.js matches each icon against panelrefs.js, which holds icon signatures for every collection item taken from the collections table. The app makes those your active recipes, starts a 10-minute timer, and ranks loot spots under "Where to loot next" by how much crate value the missing pieces there are worth. Each spot lists the keys to bring and how many you have.

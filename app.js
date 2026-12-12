@@ -126,9 +126,9 @@
   function renderActive() {
     const act = {};
     Object.entries(state.active || {}).forEach(([k, n]) => { if (n && state.sel.includes(n)) act[k] = n; });
-    $("#activePanel").innerHTML = `<div class="active-panel"><div class="ap-head"><b>Active collections in game</b><span id="apTimer"></span><button id="apRefreshed" class="ghost">Just refreshed</button></div>
+    $("#activePanel").innerHTML = `<div class="active-panel"><div class="ap-head"><b>Active collections in game</b><span id="apTimer"></span><button id="apRefreshed" class="ghost">Just refreshed</button><label class="ap-scan">Scan panel screenshot<input id="apFile" type="file" accept="image/*" hidden></label></div>
       <div class="ap-slots">${SLOTS.map(([k, label, tier]) => `<label class="ap-slot ${tier}"><small>${label}</small><select data-slot="${k}"><option value="">None</option>${D.recipes.filter((r) => r.tier === tier).map((r) => `<option ${act[k] === r.name ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`).join("")}</div>
-      <div class="note">The game picks these at random for each tier and swaps them every 10 minutes. Set what the game shows and the lists below follow it.</div></div>`;
+      <div class="note">The game picks these at random for each tier and swaps them every 10 minutes. Pick what the game shows, or scan (or paste with Ctrl+V) a screenshot of the in-game collections panel. The lists below follow it.</div><div id="apMsg" class="note"></div></div>`;
     tickTimer();
   }
   function tickTimer() {
@@ -139,16 +139,32 @@
     else { el.textContent = "may have refreshed: check the game and update"; el.className = "due"; }
   }
   setInterval(tickTimer, 1000);
-  function setActive(slot, name) {
+  function setActive(slot, name) { setActiveMany({ [slot]: name }); }
+  function setActiveMany(picks) {
     change(() => {
       const act = (state.active = { ...(state.active || {}) });
-      const prev = act[slot];
-      act[slot] = name || "";
-      let sel = state.sel.filter((n) => n !== prev);
-      if (name && !sel.includes(name)) sel.push(name);
+      let sel = [...state.sel];
+      Object.entries(picks).forEach(([slot, name]) => {
+        const prev = act[slot];
+        act[slot] = name || "";
+        sel = sel.filter((n) => n !== prev);
+        if (name && !sel.includes(name)) sel.push(name);
+      });
       state.sel = sel;
       state.activeAt = Date.now();
     });
+  }
+  async function scanPanel(file) {
+    try {
+      const canvas = await window.RR_SCAN.loadFile(file);
+      const found = window.RR_PANEL.readPanel(canvas);
+      if (!found.length) { $("#apMsg").textContent = "Couldn't find the collections panel in that picture. Crop to the BASIC / UNCOMMON panel and try again."; return; }
+      const picks = {};
+      found.forEach((f) => (picks[f.slot] = f.recipe));
+      setActiveMany(picks);
+      const label = { basic: "Basic", uncommon: "Uncommon", rare: "Rare", unique: "Unique" };
+      $("#apMsg").innerHTML = "Read from screenshot: " + found.map((f) => `${label[f.slot]} = <b>${esc(f.recipe)}</b>` + (f.margin < 0.08 ? ` <span class="tag junk">check, could be ${esc(f.runnerUp)}</span>` : "")).join(", ") + ". Timer reset to 10 minutes.";
+    } catch (e) { $("#apMsg").textContent = "Couldn't read that picture."; }
   }
 
   // Where to loot next: group missing pieces by loot spot, rank by crate value at stake.
@@ -371,7 +387,15 @@
       change(() => { if (isNaN(num)) delete state.prices[d.price]; else state.prices[d.price] = num; });
     }
   });
-  document.addEventListener("change", (e) => { const sl = e.target.closest("select[data-slot]"); if (sl) setActive(sl.dataset.slot, sl.value); });
+  document.addEventListener("change", (e) => {
+    const sl = e.target.closest("select[data-slot]"); if (sl) setActive(sl.dataset.slot, sl.value);
+    if (e.target.id === "apFile" && e.target.files[0]) scanPanel(e.target.files[0]);
+  });
+  document.addEventListener("paste", (e) => {
+    if (!$("#tab-status").classList.contains("on")) return;
+    const it = [...(e.clipboardData || {}).items || []].find((i) => i.type.startsWith("image/"));
+    if (it) { e.preventDefault(); scanPanel(it.getAsFile()); }
+  });
   document.addEventListener("click", (e) => { if (e.target.id === "apRefreshed") { state.activeAt = Date.now(); save(); tickTimer(); msg("Timer reset to 10 minutes. Update the sets if they changed."); } });
   $("#copyStatus").addEventListener("click", () => {
     const t = $("#statusBlock").dataset.plain;
@@ -396,6 +420,6 @@
 
   render();
   // shared with scan.js
-  window.RR = { runCommand, analyze, canonicalItem, tagFor, adjust, change, showTab, msg, knownNames, esc,
+  window.RR = { scanPanel, runCommand, analyze, canonicalItem, tagFor, adjust, change, showTab, msg, knownNames, esc,
     get state() { return state; } };
 })();
