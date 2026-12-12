@@ -25,3 +25,10 @@ Add screenshots (tap ✕ to drop one), then press Scan. The grid size is found a
 ## Edit recipes
 
 All recipes, loot spots and protected items live in `data.js`.
+
+## Item names
+
+Recipes use the names from the collections table at https://metaforge.app/rob-run/collections, which match the game's collection screen.
+Some items show a different label in your inventory (for example the Jack Jenkins whiskey is the Black Pirate Bottle, and the green energy can is the 10x Alcohol item).
+`itemAliases` in data.js maps those labels to the table names. Old saved inventories are moved over automatically.
+Each recipe card also shows what its items sell for and the gain from packing the crate instead.

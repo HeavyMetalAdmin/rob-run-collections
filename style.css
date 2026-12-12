@@ -44,7 +44,7 @@ main { padding: 6px 12px 60px; max-width: 760px; margin: 0 auto; }
 .recipe { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: 10px; padding: 10px 12px; margin-top: 8px; }
 .recipe.rare { border-left-color: var(--rare); } .recipe.unique { border-left-color: var(--unique); }
 .recipe.active { box-shadow: 0 0 0 1px var(--accent) inset; }
-.recipe .head { display: flex; align-items: center; gap: 8px; }
+.recipe .head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .recipe .head .title { flex: 1; font-weight: 600; }
 .recipe .head .val { color: var(--dim); font-size: 12px; }
 .bar { height: 5px; background: var(--line); border-radius: 3px; margin: 7px 0; overflow: hidden; }
@@ -95,3 +95,5 @@ img.ico { width: 40px; height: 40px; object-fit: contain; border-radius: 6px; ba
 .totals .tot-sell { border-color: #6a2f2f; } .totals .tot-sell b { color: var(--warn); }
 .thumbs .thumb { position: relative; }
 .thumbs .del { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; padding: 0; border-radius: 50%; background: var(--warn); color: #fff; border: 0; font-size: 13px; line-height: 24px; }
+.recipe .sellfor{display:block;width:100%;order:9;font-size:12px;color:#9aa;margin-top:2px}
+.req small{color:#889;font-weight:normal}

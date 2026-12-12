@@ -14,10 +14,14 @@
   const knownNames = [...recipeItems, ...extraSet, ...D.protectedItems];
   const nameIndex = new Map(knownNames.map((n) => [norm(n), n]));
   const protectedNorm = D.protectedItems.map(norm);
+  const aliasIndex = new Map(Object.entries(D.itemAliases || {}).map(([a, n]) => [norm(a), n]));
+  const gameName = {};
+  Object.entries(D.itemAliases || {}).forEach(([a, n]) => (gameName[n] = gameName[n] ? gameName[n] + ", " + a : a));
 
   function canonicalItem(raw) {
     const k = norm(raw);
     if (!k) return null;
+    if (aliasIndex.has(k)) return aliasIndex.get(k);
     if (nameIndex.has(k)) return nameIndex.get(k);
     // allow singular/plural slips
     for (const v of [k + "s", k.replace(/s$/, ""), k + "es", k.replace(/es$/, "")]) if (nameIndex.has(v)) return nameIndex.get(v);
@@ -44,8 +48,21 @@
   // ---------- state ----------
   let state = load();
   let history = [];
+  // Move items saved under an in-game label onto the collections-table name.
+  function migrate(s) {
+    const to = (n) => (aliasIndex.has(norm(n)) ? aliasIndex.get(norm(n)) : n);
+    const inv = {};
+    Object.entries(s.inv || {}).forEach(([n, q]) => { const m = to(n); inv[m] = (inv[m] || 0) + q; });
+    s.inv = inv;
+    const prices = {};
+    Object.entries(s.prices || {}).forEach(([n, p]) => { if (prices[to(n)] == null) prices[to(n)] = p; });
+    s.prices = prices;
+    Object.keys(s.aliases || {}).forEach((k) => (s.aliases[k] = to(s.aliases[k])));
+    (s.lib || []).forEach((e) => e && e.name && (e.name = to(e.name)));
+    return s;
+  }
   function load() {
-    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.inv && s.sel) return { prices: {}, scans: {}, aliases: {}, looks: {}, icons: {}, lib: [], digits: {}, marked: {}, packed: 0, ...s }; } catch (e) {}
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.inv && s.sel) return migrate({ prices: {}, scans: {}, aliases: {}, looks: {}, icons: {}, lib: [], digits: {}, marked: {}, packed: 0, ...s }); } catch (e) {}
     return { inv: {}, sel: [], packed: 0, prices: {}, scans: {}, aliases: {}, looks: {}, icons: {}, lib: [], digits: {}, marked: {} };
   }
   function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
@@ -193,10 +210,11 @@
       const done = got === need;
       return `<div class="recipe ${r.tier} ${on ? "active" : ""}">
         <div class="head"><span class="title">${esc(r.name)}</span><span class="val">${money(r.value)}</span>
+          ${r.sellFor ? `<span class="sellfor">items sell for ${money(r.sellFor)} · gain +${money(r.value - r.sellFor)}</span>` : ""}
           ${done ? `<button class="pack" data-pack="${esc(r.name)}">Pack</button>` : ""}
           <button class="toggle ${on ? "on" : ""}" data-toggle="${esc(r.name)}">${on ? "Active" : "Select"}</button></div>
         <div class="bar"><i style="width:${(got / need) * 100}%"></i></div>
-        ${r.items.map(([n, c]) => `<div class="req ${have(n) >= c ? "have" : ""}"><span class="n">${esc(n)}</span><span class="c">${have(n)}/${c}</span><button data-dec="${esc(n)}">−</button><button data-inc="${esc(n)}">+</button></div>`).join("")}
+        ${r.items.map(([n, c]) => `<div class="req ${have(n) >= c ? "have" : ""}"><span class="n">${esc(n)}${gameName[n] ? ` <small>(${esc(gameName[n])})</small>` : ""}</span><span class="c">${have(n)}/${c}</span><button data-dec="${esc(n)}">−</button><button data-inc="${esc(n)}">+</button></div>`).join("")}
         <div class="note">${esc(D.loot[r.loot].short)}</div></div>`;
     }).join("") : empty("No recipes here yet.");
   }

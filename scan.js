@@ -454,7 +454,7 @@
         const known = m && m.d < MATCH_MAX;
         pending.push({
           shot: si, box: t.box, shape, f, glyphs: cnt.glyphs,
-          name: known ? (A.state.aliases[m.name] || m.name) : "Unknown item",
+          name: known ? (A.state.aliases[m.name] || A.canonicalItem(m.name)) : "Unknown item",
           matched: known ? m.name : null,
           sure: !!(known && m.d < MATCH_OK && m.d < m.second * 0.6 && !m.guess), dist: m ? m.d : 1, second: m ? m.second : 1, count: cnt.count, countSure: cnt.sure,
           icon: cropIcon(s.canvas, t.box)
