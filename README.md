@@ -41,7 +41,7 @@ At the top of the Status page, pick the sets the game is showing, or click "Scan
 ## Items database
 
 The Items tab lists every item the app knows with its picture, tag (set item, sell, keep), how many you have, its value and the sets it belongs to.
-Pictures come from itemdb.js (taken from the collections table) or from your own scans. A value you set is used everywhere; until then set items show a rough estimate (the set's sell value split evenly). You can add items by name. Everything is stored in this browser; use More > Copy backup to save it to a file.
+Pictures come from itemdb.js (taken from the collections table) or from your own scans. Sell prices for 481 items come from itemprices.js (Michael's price list). A value you set yourself overrides the list; clear it to go back to the list price. Items marked N/A on the list (ammo, cash, evidence, eviction rights, fragile figurines) can't be sold and are always kept. You can add items by name. Everything is stored in this browser; use More > Copy backup to save it to a file.
 
 ## Wipe cash
 

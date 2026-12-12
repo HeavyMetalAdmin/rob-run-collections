@@ -12,7 +12,7 @@
   D.recipes.forEach((r) => r.items.forEach(([n]) => recipeItems.add(n)));
   const extraSet = new Set(D.extraSetItems || []);
   const knownNames = [...recipeItems, ...extraSet, ...D.protectedItems];
-  const nameIndex = new Map(knownNames.map((n) => [norm(n), n]));
+  const nameIndex = new Map([...Object.keys(window.RR_ITEM_PRICES || {}), ...knownNames].map((n) => [norm(n), n]));
   const protectedNorm = D.protectedItems.map(norm);
   const aliasIndex = new Map(Object.entries(D.itemAliases || {}).map(([a, n]) => [norm(a), n]));
   const gameName = {};
@@ -72,7 +72,11 @@
     if (n === 0) delete state.inv[item]; else state.inv[item] = n;
   }
   const have = (item) => state.inv[item] || 0;
-  const priceOf = (item) => state.prices[item];
+  const LIST = window.RR_ITEM_PRICES || {};
+  const listPrice = (item) => (LIST[item] != null ? LIST[item] : null);
+  const unsellable = (item) => item in LIST && LIST[item] == null;
+  // Your own value wins; otherwise the price list.
+  const priceOf = (item) => (state.prices[item] != null ? state.prices[item] : listPrice(item));
 
   // ---------- analysis ----------
   function analyze() {
@@ -221,7 +225,7 @@
 
   // ---------- item database ----------
   function allItemNames() {
-    const s = new Set([...recipeItems, ...D.protectedItems, ...Object.keys(state.inv), ...Object.keys(state.prices), ...(state.customItems || []),
+    const s = new Set([...recipeItems, ...D.protectedItems, ...Object.keys(LIST), ...Object.keys(state.inv), ...Object.keys(state.prices), ...(state.customItems || []),
       ...((window.RR_REFS || {}).items || []).map((x) => canonicalItem(x.name))]);
     return [...s].filter(Boolean).sort((a, b) => a.localeCompare(b));
   }
@@ -231,7 +235,7 @@
     const list = allItemNames().filter((n) => {
       if (f && !norm(n).includes(f) && !norm(gameName[n] || "").includes(f)) return false;
       if (kind === "owned") return have(n) > 0;
-      if (kind === "noprice") return priceOf(n) == null;
+      if (kind === "noprice") return priceOf(n) == null && !unsellable(n);
       if (kind !== "all") return tagFor(n) === kind;
       return true;
     });
@@ -243,7 +247,7 @@
       return `<div class="dbcard ${tier}">${iconOf(n) ? `<img src="${iconOf(n)}" alt="">` : `<div class="noimg">no picture</div>`}
         <div class="dbname">${esc(n)}${gameName[n] ? `<small>${esc(gameName[n])}</small>` : ""}</div>
         <div><span class="tag ${t}">${label[t]}</span>${q ? ` <span class="have">have ${q}</span>` : ""}</div>
-        <button class="price" data-price="${esc(n)}">${p != null ? money(p) + " each" : est ? "about " + money(Math.round(est)) + "?" : "set value"}</button>
+        ${unsellable(n) && state.prices[n] == null ? `<span class="sub">can't be sold</span>` : `<button class="price" data-price="${esc(n)}">${p != null ? money(p) + " each" + (state.prices[n] != null && listPrice(n) != null && state.prices[n] !== listPrice(n) ? ` (list ${money(listPrice(n))})` : "") : est ? "about " + money(Math.round(est)) + "?" : "set value"}</button>`}
         ${sets.length ? `<div class="dbsets">${sets.map((r) => esc(r.name)).join(", ")}</div>` : ""}</div>`;
     }).join("") : empty("No items match.");
   }
@@ -445,7 +449,7 @@
     else if (d.wipedel != null) change(() => wipe().log.splice(+d.wipedel, 1));
     else if (d.price) {
       const cur = priceOf(d.price);
-      const v = prompt(`Sell value for one ${d.price} (blank to clear)`, cur != null ? cur : "");
+      const v = prompt(`Sell value for one ${d.price} (blank = use the price list)`, cur != null ? cur : "");
       if (v === null) return;
       const num = parseInt(String(v).replace(/[^\d]/g, ""), 10);
       change(() => { if (isNaN(num)) delete state.prices[d.price]; else state.prices[d.price] = num; });

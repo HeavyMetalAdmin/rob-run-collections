@@ -3,7 +3,7 @@
 
 window.RR_DATA = {
   // Never sold. Any item with "key" in its name is also kept (unless it is a recipe item).
-  protectedItems: ["Room Key", "Safe Key", "Car Keys", "Pills", "Cash", "Ammo", "Lockpick", "Armor Plate", "Decoder", "Action Camera"],
+  protectedItems: ["Room Key", "Safe Key", "Car Keys", "Pills", "Cash", "Ammo", "Lockpick", "Armor Plate", "Decoder", "Action Camera", "Eviction Right", "Evidence", "Fragile Figurine"],
 
   // Kept for a collection set, though not in a recipe above.
   extraSetItems: [],
