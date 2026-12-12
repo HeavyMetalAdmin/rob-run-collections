@@ -10,7 +10,8 @@
   // ---------- name lookup ----------
   const recipeItems = new Set();
   D.recipes.forEach((r) => r.items.forEach(([n]) => recipeItems.add(n)));
-  const knownNames = [...recipeItems, ...D.protectedItems];
+  const extraSet = new Set(D.extraSetItems || []);
+  const knownNames = [...recipeItems, ...extraSet, ...D.protectedItems];
   const nameIndex = new Map(knownNames.map((n) => [norm(n), n]));
   const protectedNorm = D.protectedItems.map(norm);
 
@@ -31,7 +32,13 @@
     const partial = D.recipes.filter((r) => norm(r.name).includes(k));
     return partial.length === 1 ? partial[0] : null;
   }
-  const isProtected = (n) => { const k = norm(n); return protectedNorm.some((p) => k.includes(p) || p.includes(k)) || /key$|keys$|pill|cash|ammo|lockpick|armou?rplate/.test(k); };
+  const isProtected = (n) => {
+    if (recipeItems.has(n) || extraSet.has(n)) return false;
+    if ((state.keep || []).includes(n)) return true;
+    const k = norm(n);
+    return protectedNorm.some((p) => k.includes(p)) || /key|pill|cash|ammo|lockpick|armou?rplate|decoder|actioncam/.test(k);
+  };
+  const isSetItem = (n) => recipeItems.has(n) || extraSet.has(n);
   const lootFor = (item, recipe) => D.loot[D.itemLoot[item] || recipe.loot];
 
   // ---------- state ----------
@@ -79,6 +86,7 @@
     for (const [n, q] of Object.entries(pool)) {
       if (q <= 0) continue;
       if (isProtected(n)) prot.push([n, q]);
+      else if (extraSet.has(n)) saved.push([n, q, ["Collection set item"]]);
       else if (recipeItems.has(n)) {
         const sets = others.filter((r) => r.items.some(([x]) => x === n)).map((r) => r.name);
         const selSets = selected.filter((r) => r.items.some(([x]) => x === n)).map((r) => r.name);
@@ -139,7 +147,7 @@
   const empty = (t) => `<div class="empty">${esc(t)}</div>`;
   function countRecipes(list) { const m = new Map(); list.forEach((r) => m.set(r, (m.get(r) || 0) + 1)); return [...m]; }
   function countNames(list) { return countRecipes(list).map(([r, k]) => r.name + (k > 1 ? " x" + k : "")); }
-  function tagFor(n) { return isProtected(n) ? "protected" : recipeItems.has(n) ? "collection" : "junk"; }
+  function tagFor(n) { return isSetItem(n) ? "collection" : isProtected(n) ? "protected" : "junk"; }
   const iconOf = (n) => (state.icons || {})[n];
   const iconImg = (n, cls) => iconOf(n) ? `<img class="${cls || "ico"}" src="${iconOf(n)}" alt="">` : "";
   function sellTile(n, q) {
@@ -233,6 +241,11 @@
     if ((m = s.match(/^set\s+(.+?)\s+(\d+)$/i))) {
       const n = canonicalItem(m[1]); const q = +m[2];
       change(() => { if (q) state.inv[n] = q; else delete state.inv[n]; }); return msg(`${n} set to ${q}.`);
+    }
+    if ((m = s.match(/^(un)?keep\s+(.+)$/i))) {
+      const n = canonicalItem(m[2]);
+      change(() => { state.keep = (state.keep || []).filter((x) => x !== n); if (!m[1]) state.keep.push(n); });
+      return msg(m[1] ? `${n} can be sold again.` : `${n} will always be kept.`);
     }
     if ((m = s.match(/^(?:price|value)\s+(.+?)\s+\$?([\d,]+)$/i))) {
       const n = canonicalItem(m[1]); const v = +m[2].replace(/,/g, "");
@@ -380,6 +393,8 @@ List each slot separately, even if two slots hold the same item.
 
 Known item names (collection recipe items and protected items):
 ${knownNames.join("; ")}
+Icon hints from the player:
+${Object.entries(D.iconHints || {}).map(([l, n]) => `- ${l} = ${n}`).join("\n")}
 ${learned.length ? "\nThe player has confirmed these icons before:\n" + learned.map(([n, l]) => `- ${l} = ${n}`).join("\n") + "\n" : ""}
 Use notes for anything unclear, such as a slot you could not read.`;
   }

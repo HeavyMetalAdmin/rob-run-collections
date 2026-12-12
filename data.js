@@ -2,7 +2,19 @@
 // Each requirement is [itemName, count].
 
 window.RR_DATA = {
-  protectedItems: ["Room Key", "Safe Key", "Pills", "Cash", "Ammo", "Lockpick", "Armor Plate"],
+  // Never sold. Any item with "key" in its name is also kept (unless it is a recipe item).
+  protectedItems: ["Room Key", "Safe Key", "Car Keys", "Pills", "Cash", "Ammo", "Lockpick", "Armor Plate", "Decoder", "Action Camera"],
+
+  // Kept for a collection set, though not in a recipe above.
+  extraSetItems: ["Green Energy Can"],
+
+  // Hints for the screenshot scanner: what an icon looks like -> item name.
+  iconHints: {
+    "keys of any kind, including car keys on a keychain": "Car Keys (or Room Key / Safe Key for a single plain key)",
+    "black box with a small screen and a cable (looks like a charger)": "Decoder",
+    "small camera on a chest-mount harness": "Action Camera",
+    "green energy drink can": "Green Energy Can"
+  },
 
   recipes: [
     // ---- Green, $50,000 ----
