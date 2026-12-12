@@ -91,3 +91,5 @@ img.ico { width: 40px; height: 40px; object-fit: contain; border-radius: 6px; ba
 .markedcanvas, .marked img { width: 100%; max-width: 420px; display: block; margin: 8px auto; border-radius: 8px; }
 .marked { margin: 8px 0; } .marked figcaption { text-align: center; color: var(--dim); font-size: 12px; }
 .scanrow.unsure input[type=number].unsure, .scanrow input.unsure { border-color: var(--unique); }
+.totals .tot-set { border-color: #2f6a3d; } .totals .tot-set b { color: var(--green); }
+.totals .tot-sell { border-color: #6a2f2f; } .totals .tot-sell b { color: var(--warn); }

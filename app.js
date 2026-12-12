@@ -110,10 +110,13 @@
     $("#readyValue").textContent = money(readyTotal) + " ready";
     const sellValue = a.sell.reduce((s, [n, q]) => s + (priceOf(n) || 0) * q, 0);
     const unpriced = a.sell.filter(([n]) => priceOf(n) == null).length;
-    const invValue = Object.entries(state.inv).reduce((s, [n, q]) => s + (priceOf(n) || 0) * q, 0);
+    const setRows = Object.entries(state.inv).filter(([n]) => tagFor(n) === "collection");
+    const setValue = setRows.reduce((s, [n, q]) => s + (priceOf(n) || 0) * q, 0);
+    const setPieces = setRows.reduce((s, [, q]) => s + q, 0);
+    const sellPieces = a.sell.reduce((s, [, q]) => s + q, 0);
     $("#totals").innerHTML =
-      `<div><small>Collections ready</small><b>${money(readyTotal)}</b></div>` +
-      `<div><small>Can sell</small><b>${money(sellValue)}</b>${unpriced ? `<small>${unpriced} unpriced</small>` : ""}</div>` +
+      `<div class="tot-set"><small>Collections</small><b>${money(readyTotal)}</b><small>ready crates</small><small>${setPieces} pieces${setValue ? " · items " + money(setValue) : ""}</small></div>` +
+      `<div class="tot-sell"><small>Sellables</small><b>${money(sellValue)}</b><small>${sellPieces} pieces</small>${unpriced ? `<small>${unpriced} unpriced</small>` : ""}</div>` +
       `<div><small>Packed so far</small><b>${money(state.packed || 0)}</b></div>`;
 
     // status block
@@ -122,8 +125,8 @@
     const mis = a.missing.length ? a.missing.map((m) => `${m.item} x${m.need} -> ${m.loot.short}`).join("\n  ") : (a.selected.length ? "Nothing, active sets are complete" : "Select recipes to see what is missing");
     const sl = a.sell.length ? a.sell.map(([n, q]) => `${n} x${q}${priceOf(n) != null ? " (" + money(priceOf(n) * q) + ")" : ""}`).join(", ") + (sellValue ? ` = ${money(sellValue)}` : "") : "Nothing";
     $("#statusBlock").innerHTML =
-      `<b>Active Recipes:</b> ${esc(sel)}\n<b>Ready to Pack:</b> ${esc(rdy)}\n<b>Missing for Active Recipes:</b>\n  ${esc(mis)}\n<b>Safe to Sell or Toss:</b> ${esc(sl)}\n<b>Inventory Value:</b> ${esc(money(invValue))} items, ${esc(money(readyTotal))} in ready sets`;
-    $("#statusBlock").dataset.plain = `Active Recipes: ${sel}\nReady to Pack: ${rdy}\nMissing for Active Recipes:\n  ${mis}\nSafe to Sell or Toss: ${sl}\nInventory Value: ${money(invValue)} items, ${money(readyTotal)} in ready sets`;
+      `<b>Active Recipes:</b> ${esc(sel)}\n<b>Ready to Pack:</b> ${esc(rdy)}\n<b>Missing for Active Recipes:</b>\n  ${esc(mis)}\n<b>Safe to Sell or Toss:</b> ${esc(sl)}\n<b>Collections Total:</b> ${esc(money(readyTotal))} in ready crates, ${setPieces} set pieces${setValue ? " worth " + esc(money(setValue)) : ""}\n<b>Sellables Total:</b> ${esc(money(sellValue))} for ${sellPieces} pieces${unpriced ? ` (${unpriced} unpriced)` : ""}`;
+    $("#statusBlock").dataset.plain = `Active Recipes: ${sel}\nReady to Pack: ${rdy}\nMissing for Active Recipes:\n  ${mis}\nSafe to Sell or Toss: ${sl}\nCollections Total: ${money(readyTotal)} in ready crates, ${setPieces} set pieces${setValue ? " worth " + money(setValue) : ""}\nSellables Total: ${money(sellValue)} for ${sellPieces} pieces${unpriced ? ` (${unpriced} unpriced)` : ""}`;
 
     $("#readyList").innerHTML = a.ready.length ? countRecipes(a.ready).map(([r, k]) =>
       `<div class="item"><span class="name">${esc(r.name)}${k > 1 ? " x" + k : ""}<span class="sub">${money(r.value * k)}</span></span><button class="pack" data-pack="${esc(r.name)}">Pack</button></div>`).join("") : empty("No complete sets yet.");
