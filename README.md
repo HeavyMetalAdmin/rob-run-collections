@@ -37,3 +37,13 @@ Each recipe card also shows what its items sell for and the gain from packing th
 
 The game picks one active collection per tier (Basic, Uncommon, Rare, Unique) at random and swaps them every 10 minutes.
 At the top of the Status page, pick the sets the game is showing, or click "Scan panel screenshot" (or paste a screenshot with Ctrl+V) to read them from the in-game collections panel. panel.js matches each icon against panelrefs.js, which holds icon signatures for every collection item taken from the collections table. The app makes those your active recipes, starts a 10-minute timer, and ranks loot spots under "Where to loot next" by how much crate value the missing pieces there are worth. Each spot lists the keys to bring and how many you have.
+
+## Items database
+
+The Items tab lists every item the app knows with its picture, tag (set item, sell, keep), how many you have, its value and the sets it belongs to.
+Pictures come from itemdb.js (taken from the collections table) or from your own scans. A value you set is used everywhere; until then set items show a rough estimate (the set's sell value split evenly). You can add items by name. Everything is stored in this browser; use More > Copy backup to save it to a file.
+
+## Wipe cash
+
+The Wipe cash tab keeps a running total of all cash that passes through your hands this wipe, against the $20,000,000 goal that maxes the jail sentence at 40 years. The bar also shows on the Status page.
+Packing a set logs its crate value, "Sold" on a Sell list tile logs the sale, and you can add cash found by hand or with `cash 25000` in the command box. "New wipe" moves the total to Past wipes and starts from $0.

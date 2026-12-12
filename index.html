@@ -22,7 +22,9 @@
     <button data-tab="status" class="on">Status</button>
     <button data-tab="scan">Scan</button>
     <button data-tab="inventory">Inventory</button>
+    <button data-tab="items">Items</button>
     <button data-tab="recipes">Recipes</button>
+    <button data-tab="wipe">Wipe cash</button>
     <button data-tab="loot">Loot spots</button>
     <button data-tab="settings">More</button>
   </nav>
@@ -30,6 +32,7 @@
 
 <main>
   <section id="tab-status" class="tab on">
+    <div id="wipeBar"></div>
     <div id="activePanel"></div>
     <div class="totals" id="totals"></div>
     <div class="block" id="statusBlock"></div>
@@ -98,6 +101,40 @@
     <div id="recipeList"></div>
   </section>
 
+  <section id="tab-items" class="tab">
+    <p class="note">Every item the app knows: its picture, what it's for, how many you have and what it sells for. Tap a value to set it. Saved in this browser with the rest of your data.</p>
+    <div class="row">
+      <input id="itemFilter" type="search" placeholder="Search items">
+      <select id="itemKind">
+        <option value="all">All items</option><option value="owned">Owned</option><option value="collection">Set items</option>
+        <option value="junk">Sellables</option><option value="protected">Keep</option><option value="noprice">No value yet</option>
+      </select>
+    </div>
+    <div class="row">
+      <input id="newItemName" placeholder="Add an item: name">
+      <input id="newItemValue" placeholder="Value $" inputmode="numeric" style="max-width:120px">
+      <button id="newItemAdd">Add</button>
+    </div>
+    <div id="itemDb" class="dbgrid"></div>
+  </section>
+
+  <section id="tab-wipe" class="tab">
+    <div id="wipeSummary"></div>
+    <h2>Add cash</h2>
+    <div class="row">
+      <input id="wipeAmt" placeholder="Amount $" inputmode="numeric" style="max-width:140px">
+      <select id="wipeKind"><option>Cash found</option><option>Item sale</option><option>Crate payout</option><option>Other</option></select>
+      <input id="wipeNote" placeholder="Note (optional)">
+      <button id="wipeAdd" class="pack">Add</button>
+    </div>
+    <p class="note">Packing a set adds its crate value here automatically, and "Sold" on the Sell list adds the sale. You can also type <code>cash 25000</code> in the command box.</p>
+    <h2>This wipe</h2>
+    <div id="wipeLog"></div>
+    <h2>Past wipes</h2>
+    <div id="wipeHistory"></div>
+    <button id="wipeReset" class="warn">New wipe: start again from $0</button>
+  </section>
+
   <section id="tab-loot" class="tab">
     <div id="lootList"></div>
   </section>
@@ -127,6 +164,7 @@
 
 <datalist id="allItems"></datalist>
 <script src="data.js"></script>
+<script src="itemdb.js"></script>
 <script src="app.js"></script>
 <script src="refs.js"></script>
 <script src="scan.js"></script>

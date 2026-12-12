@@ -195,6 +195,59 @@
     }).join("");
   }
 
+
+  // ---------- wipe cash tracker ----------
+  const WIPE_GOAL = 20000000; // $20M maxes the jail sentence at 40 years
+  function wipe() { if (!state.wipe) state.wipe = { start: Date.now(), log: [] }; return state.wipe; }
+  function logCash(amount, kind, note) { if (amount > 0) wipe().log.push({ t: Date.now(), amount, kind, note: note || "" }); }
+  const wipeTotal = () => (state.wipe ? state.wipe.log.reduce((s, e) => s + e.amount, 0) : 0);
+  function wipeBarHtml() {
+    const tot = wipeTotal(), pct = Math.min(100, (tot / WIPE_GOAL) * 100);
+    return `<div class="wipebar"><div class="wb-head"><b>Wipe cash</b><span>${money(tot)} of ${money(WIPE_GOAL)}</span><span class="wb-pct">${pct.toFixed(pct < 10 ? 1 : 0)}%</span></div>
+      <div class="wb-track"><i style="width:${pct}%"></i></div>
+      <div class="wb-sub">${tot >= WIPE_GOAL ? "Goal reached: 40-year max sentence." : money(WIPE_GOAL - tot) + " to go to the 40-year max sentence."}</div></div>`;
+  }
+  function renderWipe() {
+    $("#wipeBar").innerHTML = wipeBarHtml();
+    const w = wipe(), by = {};
+    w.log.forEach((e) => (by[e.kind] = (by[e.kind] || 0) + e.amount));
+    const fmtT = (t) => new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    $("#wipeSummary").innerHTML = wipeBarHtml() + `<div class="note">Wipe started ${fmtT(w.start)}. ${Object.entries(by).map(([k, v]) => `${esc(k)}: ${money(v)}`).join(" · ")}</div>`;
+    $("#wipeLog").innerHTML = w.log.length ? w.log.slice().reverse().map((e) => { const i = w.log.indexOf(e);
+      return `<div class="item"><span class="name">${money(e.amount)} <span class="tag">${esc(e.kind)}</span><span class="sub">${esc(e.note)}${e.note ? " · " : ""}${fmtT(e.t)}</span></span><button data-wipedel="${i}" title="Remove">✕</button></div>`; }).join("") : empty("Nothing yet this wipe.");
+    const h = state.wipeHistory || [];
+    $("#wipeHistory").innerHTML = h.length ? h.slice().reverse().map((x) => `<div class="item"><span class="name">${money(x.total)}<span class="sub">${fmtT(x.start)} to ${fmtT(x.end)}, ${x.count} entries</span></span></div>`).join("") : empty("No past wipes.");
+  }
+
+  // ---------- item database ----------
+  function allItemNames() {
+    const s = new Set([...recipeItems, ...D.protectedItems, ...Object.keys(state.inv), ...Object.keys(state.prices), ...(state.customItems || []),
+      ...((window.RR_REFS || {}).items || []).map((x) => canonicalItem(x.name))]);
+    return [...s].filter(Boolean).sort((a, b) => a.localeCompare(b));
+  }
+  function renderItems() {
+    const f = norm($("#itemFilter").value || ""), kind = $("#itemKind").value;
+    const setsOf = (n) => D.recipes.filter((r) => r.items.some(([x]) => x === n));
+    const list = allItemNames().filter((n) => {
+      if (f && !norm(n).includes(f) && !norm(gameName[n] || "").includes(f)) return false;
+      if (kind === "owned") return have(n) > 0;
+      if (kind === "noprice") return priceOf(n) == null;
+      if (kind !== "all") return tagFor(n) === kind;
+      return true;
+    });
+    const label = { protected: "keep", collection: "set item", junk: "sell" };
+    $("#itemDb").innerHTML = list.length ? list.map((n) => {
+      const sets = setsOf(n), t = tagFor(n), p = priceOf(n), q = have(n);
+      const tier = sets.length ? sets[0].tier : "";
+      const est = sets.length && sets[0].sellFor ? sets[0].sellFor / sets[0].items.reduce((s, [, c]) => s + c, 0) : null;
+      return `<div class="dbcard ${tier}">${iconOf(n) ? `<img src="${iconOf(n)}" alt="">` : `<div class="noimg">no picture</div>`}
+        <div class="dbname">${esc(n)}${gameName[n] ? `<small>${esc(gameName[n])}</small>` : ""}</div>
+        <div><span class="tag ${t}">${label[t]}</span>${q ? ` <span class="have">have ${q}</span>` : ""}</div>
+        <button class="price" data-price="${esc(n)}">${p != null ? money(p) + " each" : est ? "about " + money(Math.round(est)) + "?" : "set value"}</button>
+        ${sets.length ? `<div class="dbsets">${sets.map((r) => esc(r.name)).join(", ")}</div>` : ""}</div>`;
+    }).join("") : empty("No items match.");
+  }
+
   // ---------- render ----------
   function render() {
     const a = analyze();
@@ -232,21 +285,21 @@
     $("#closestList").innerHTML = a.closest.length ? a.closest.map((x) =>
       `<div class="item"><span class="name">${esc(x.r.name)}<span class="sub">${x.got}/${x.need} pieces, ${money(x.r.value)}</span></span>${state.sel.includes(x.r.name) ? '<span class="tag collection">active</span>' : `<button data-select="${esc(x.r.name)}">Select</button>`}</div>`).join("") : empty("Add items to see progress.");
 
-    renderActive(); renderInventory(); renderRecipes(); renderLoot(); renderMarked();
+    renderActive(); renderWipe(); renderItems(); renderInventory(); renderRecipes(); renderLoot(); renderMarked();
     $("#allItems").innerHTML = knownNames.map((n) => `<option value="${esc(n)}">`).join("");
   }
   const empty = (t) => `<div class="empty">${esc(t)}</div>`;
   function countRecipes(list) { const m = new Map(); list.forEach((r) => m.set(r, (m.get(r) || 0) + 1)); return [...m]; }
   function countNames(list) { return countRecipes(list).map(([r, k]) => r.name + (k > 1 ? " x" + k : "")); }
   function tagFor(n) { return isSetItem(n) ? "collection" : isProtected(n) ? "protected" : "junk"; }
-  const iconOf = (n) => (state.icons || {})[n];
+  const iconOf = (n) => (state.icons || {})[n] || (window.RR_ITEM_PICS || {})[n];
   const iconImg = (n, cls) => iconOf(n) ? `<img class="${cls || "ico"}" src="${iconOf(n)}" alt="">` : "";
   function sellTile(n, q) {
     const p = priceOf(n);
     return `<div class="tile">${iconOf(n) ? iconImg(n, "big") : `<div class="noimg">no picture yet</div>`}
       <span class="cnt">x${q}</span><div class="tn">${esc(n)}</div>
       <button class="price" data-price="${esc(n)}">${p != null ? money(p * q) : "set value"}</button>
-      <div class="tb"><button data-dec="${esc(n)}">−</button><button data-inc="${esc(n)}">+</button></div></div>`;
+      <div class="tb"><button data-dec="${esc(n)}">−</button><button data-inc="${esc(n)}">+</button><button class="sold" data-sold="${esc(n)}">Sold</button></div></div>`;
   }
   function itemRow(n, q, sub, tag) {
     tag = tag || tagFor(n);
@@ -300,7 +353,7 @@
   function select(r, on) { change(() => { state.sel = state.sel.filter((x) => x !== r.name); if (on) state.sel.push(r.name); }); }
   function pack(r) {
     if (!r.items.every(([n, c]) => have(n) >= c)) return msg(`${r.name} is not complete.`, true);
-    change(() => { r.items.forEach(([n, c]) => adjust(n, -c)); state.packed = (state.packed || 0) + r.value; });
+    change(() => { r.items.forEach(([n, c]) => adjust(n, -c)); state.packed = (state.packed || 0) + r.value; logCash(r.value, "Crate payout", r.name); });
     msg(`Packed ${r.name} for ${money(r.value)}.`);
   }
   function selectTier(t) {
@@ -328,6 +381,9 @@
       const r = canonicalRecipe(m[2]);
       if (!r) return msg(`No recipe matches "${m[2]}".`, true);
       select(r, !m[1]); return msg(`${m[1] ? "Deselected" : "Selected"} ${r.name}.`);
+    }
+    if ((m = s.match(/^\+?cash\s+\$?([\d,]+)(?:\s+(.+))?$/i))) {
+      const v = +m[1].replace(/,/g, ""); change(() => logCash(v, "Cash found", m[2] || "")); return msg(`Added ${money(v)} to this wipe. Total ${money(wipeTotal())}.`);
     }
     if ((m = s.match(/^pack\s+(.+)$/i))) { const r = canonicalRecipe(m[1]); return r ? pack(r) : msg(`No recipe matches "${m[1]}".`, true); }
     if ((m = s.match(/^set\s+(.+?)\s+(\d+)$/i))) {
@@ -379,6 +435,14 @@
     else if (d.select) select(canonicalRecipe(d.select), true);
     else if (d.pack) pack(canonicalRecipe(d.pack));
     else if (d.sel) selectTier(d.sel);
+    else if (d.sold) {
+      const n = d.sold, q = have(n), p = priceOf(n);
+      let total = p != null ? p * q : null;
+      if (total == null) { const v = prompt(`How much did you get for ${q} ${n}?`, ""); if (v === null) return; total = parseInt(String(v).replace(/[^\d]/g, ""), 10) || 0; }
+      change(() => { delete state.inv[n]; logCash(total, "Item sale", `${n} x${q}`); });
+      msg(`Sold ${n} x${q} for ${money(total)}. Wipe total ${money(wipeTotal())}.`);
+    }
+    else if (d.wipedel != null) change(() => wipe().log.splice(+d.wipedel, 1));
     else if (d.price) {
       const cur = priceOf(d.price);
       const v = prompt(`Sell value for one ${d.price} (blank to clear)`, cur != null ? cur : "");
@@ -397,6 +461,25 @@
     if (it) { e.preventDefault(); scanPanel(it.getAsFile()); }
   });
   document.addEventListener("click", (e) => { if (e.target.id === "apRefreshed") { state.activeAt = Date.now(); save(); tickTimer(); msg("Timer reset to 10 minutes. Update the sets if they changed."); } });
+  $("#wipeAdd").addEventListener("click", () => {
+    const v = parseInt(($("#wipeAmt").value || "").replace(/[^\d]/g, ""), 10);
+    if (!v) return msg("Type an amount first.", true);
+    change(() => logCash(v, $("#wipeKind").value, $("#wipeNote").value.trim()));
+    $("#wipeAmt").value = ""; $("#wipeNote").value = ""; msg(`Added ${money(v)}. Wipe total ${money(wipeTotal())}.`);
+  });
+  $("#wipeReset").addEventListener("click", () => {
+    if (!confirm(`Start a new wipe? This wipe's ${money(wipeTotal())} moves to Past wipes.`)) return;
+    change(() => { const w = wipe(); (state.wipeHistory = state.wipeHistory || []).push({ start: w.start, end: Date.now(), total: wipeTotal(), count: w.log.length }); state.wipe = { start: Date.now(), log: [] }; state.packed = 0; });
+    msg("New wipe started.");
+  });
+  $("#itemFilter").addEventListener("input", renderItems);
+  $("#itemKind").addEventListener("change", renderItems);
+  $("#newItemAdd").addEventListener("click", () => {
+    const n = canonicalItem($("#newItemName").value || ""); if (!n) return msg("Type an item name.", true);
+    const v = parseInt(($("#newItemValue").value || "").replace(/[^\d]/g, ""), 10);
+    change(() => { state.customItems = [...new Set([...(state.customItems || []), n])]; if (v) state.prices[n] = v; });
+    $("#newItemName").value = ""; $("#newItemValue").value = ""; msg(`${n} added to the item list.`);
+  });
   $("#copyStatus").addEventListener("click", () => {
     const t = $("#statusBlock").dataset.plain;
     (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => msg("Status copied."), () => msg("Could not copy.", true));
