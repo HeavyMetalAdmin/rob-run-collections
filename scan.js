@@ -101,7 +101,11 @@
   function slotSize(P, px, py) {
     const short = Math.min(P.W, P.H);
     // slots are square, so the same size has to fit across and down; grids are 4 to 20 slots across
-    const cx = bestCombs(px, Math.max(24, short / 20), short / 3.5), cy = bestCombs(py, Math.max(24, short / 20), short / 3.5);
+    // A whole-screen capture (1080p and up) holds the full inventory window: slots are 1/20 to 1/9 of the height.
+    // A cropped screenshot can be a single small panel, so allow bigger slots there.
+    const full = P.W >= 1600 && P.H >= 900 && P.W / P.H > 1.5;
+    const Pmin = Math.max(24, short / 20), Pmax = full ? short / 9 : short / 3.5;
+    const cx = bestCombs(px, Pmin, Pmax), cy = bestCombs(py, Pmin, Pmax);
     let pick = cx[0], ps = -Infinity;
     cx.forEach((c, i) => { const sc = c.s + (cy[i] ? cy[i].s : 0); if (sc > ps) { ps = sc; pick = c; } });
     const fine = bestComb(px, pick.P - 1, pick.P + 1);
